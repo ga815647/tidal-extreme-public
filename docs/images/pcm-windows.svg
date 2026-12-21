@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="650" viewBox="0 0 960 650" role="img" aria-labelledby="title desc">
+  <title id="title">Pre-mapped PCM windows for a 152 KiB binding</title>
+  <desc id="desc">Each KiB spans five drawing units. Windows begin at offsets 0, 48 and 96 KiB. The first two span 64 KiB and the last is clipped to 56 KiB. Adjacent windows reference 16 KiB of the same PCM. Offset 148 KiB uses the third window plus 52 KiB.</desc>
+  <defs>
+    <pattern id="shared" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(35)">
+      <rect width="9" height="9" fill="#c8ede4"/><path d="M0 0V9" stroke-width="4" stroke="#007360"/>
+    </pattern>
+    <style>
+      text { font: 21px Arial, Helvetica, sans-serif; fill: #334c62; text-anchor: middle }
+      .title { font-size: 29px; font-weight: bold; fill: #132b45; text-anchor: start }
+      .cap { font-size: 17px; letter-spacing: 1.5px; font-weight: bold; text-anchor: start }
+      .tick { font-size: 19px; font-weight: bold }
+      .guide { stroke: #a7bbca; stroke-width: 1.5; stroke-dasharray: 5 5; fill: none }
+      .dim { stroke: #1e53a2; stroke-width: 2; fill: none }
+      .measure { fill: #1e53a2; font-weight: bold }
+      .window { stroke: #007360; stroke-width: 2; fill: #e3f6f1 }
+      .amount { fill: #005d51; font-size: 22px; font-weight: bold }
+      .math { font: bold 21px 'Courier New', monospace; fill: #142f48; text-anchor: start }
+    </style>
+  </defs>
+  <rect width="960" height="650" fill="#fafcfe"/>
+  <text class="title" x="32" y="45">L3 / PCM window geometry</text>
+  <rect x="612" y="23" width="35" height="24" fill="url(#shared)" stroke="#007360"/>
+  <text x="785" y="43">Same PCM in two maps</text>
+  <path stroke="#a8bacb" stroke-width="2" d="M0 70H960"/>
+  <text class="cap" x="32" y="108">OFFSET FROM BIND START</text>
+  <text class="cap" x="712" y="108">LENGTH 152 KiB</text>
+  <path class="guide" d="M100 158V455M340 158V455M420 158V396M580 158V455M660 158V455M860 158V455M900 158V455"/>
+  <path stroke="#334c62" stroke-width="2" d="M100 158H900M100 149V166M340 149V166M420 149V166M580 149V166M660 149V166M860 149V166M900 149V166"/>
+  <g class="ticks">
+    <text class="tick" x="48" y="145">KiB</text>
+    <text class="tick" x="100" y="145">0</text><text class="tick" x="340" y="145">48</text>
+    <text class="tick" x="420" y="145">64</text><text class="tick" x="580" y="145">96</text>
+    <text class="tick" x="660" y="145">112</text><text class="tick" x="860" y="145">152</text>
+    <text class="tick" x="905" y="145">160</text>
+  </g>
+  <path class="dim" d="M100 178V198M100 188H420M420 178V198"/>
+  <path fill="#1e53a2" d="M100 188l12 -5v10zM420 188l-12 -5v10z"/>
+  <rect x="139" y="171" width="242" height="33" fill="#fafcfe"/>
+  <text class="measure" x="260" y="195">HS_WINDOW · 64 KiB</text>
+  <g>
+    <text class="amount" x="50" y="248">W0</text>
+    <rect class="window" x="100" y="215" width="320" height="50"/>
+    <rect x="340" y="216" width="79" height="48" fill="url(#shared)"/>
+    <text class="amount" x="220" y="248">[0, 64)</text>
+    <text class="amount" x="50" y="328">W1</text>
+    <rect class="window" x="340" y="295" width="320" height="50"/>
+    <rect x="341" y="296" width="79" height="48" fill="url(#shared)"/>
+    <rect x="580" y="296" width="79" height="48" fill="url(#shared)"/>
+    <text class="amount" x="500" y="328">[48, 112)</text>
+    <text class="amount" x="50" y="408">W2</text>
+    <rect class="window" x="580" y="375" width="280" height="50"/>
+    <rect x="581" y="376" width="79" height="48" fill="url(#shared)"/>
+    <text class="amount" x="760" y="408">[96, 152)</text>
+    <path class="guide" d="M861 375H900V425H861"/>
+  </g>
+  <path class="dim" d="M100 309V331M100 320H340M340 309V331M340 389V411M340 400H420M420 389V411"/>
+  <path fill="#1e53a2" d="M100 320l12 -5v10zM340 320l-12 -5v10zM340 400l12 -5v10zM420 400l-12 -5v10z"/>
+  <rect x="120" y="304" width="200" height="32" fill="#fafcfe"/>
+  <text class="measure" x="220" y="327">HS_STEP · 48 KiB</text>
+  <text class="measure" x="222" y="407">Overlap · 16 KiB</text>
+  <path class="dim" d="M580 442V462M580 452H860M860 442V462"/>
+  <path fill="#1e53a2" d="M580 452l12 -5v10zM860 452l-12 -5v10z"/>
+  <rect x="621" y="436" width="198" height="32" fill="#fafcfe"/>
+  <text class="measure" x="720" y="459">Clipped · 56 KiB</text>
+  <rect y="490" width="960" height="160" fill="#edf3f9"/>
+  <text class="cap" x="32" y="523">OUT ADDRESS IN BYTES</text>
+  <text class="math" x="32" y="566">i   = hs_slot(prefix, count)</text>
+  <text class="math" x="32" y="608">dma = base[i] + (prefix - i * HS_STEP)</text>
+  <path d="M550 516V624" stroke="#a7bbca" stroke-width="2"/>
+  <text class="cap" x="585" y="523">EXAMPLE · LAST WINDOW</text>
+  <text class="math" x="585" y="566">prefix = 148 KiB</text>
+  <text class="math" x="585" y="608">dma = base[2] + 52 KiB</text>
+</svg>

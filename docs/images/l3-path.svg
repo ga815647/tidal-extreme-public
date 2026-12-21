@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="938" viewBox="0 0 960 938" role="img" aria-labelledby="title desc">
+  <title id="title">Source Pages — full-track FLAC and L3 USB playback</title>
+  <desc id="desc">The host selects and decodes FLAC, then binds sealed stereo PCM through ALSA. The xHCI controller reads the original pages by DMA. The HCD processes OUT events and independent four-byte IN feedback. It publishes at most one TD per endpoint at a time.</desc>
+  <defs>
+    <marker id="blue" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 12 6 0 12Z" fill="#1e53a2"/></marker>
+    <marker id="teal" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 12 6 0 12Z" fill="#007360"/></marker>
+    <marker id="plum" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 12 6 0 12Z" fill="#84367a"/></marker>
+    <style>
+      text { font: 21px Arial, Helvetica, sans-serif; fill: #334c62; text-anchor: middle }
+      .title { font-size: 29px; font-weight: bold; fill: #132b45 }
+      .zone { font-size: 17px; font-weight: bold; letter-spacing: 2px; fill: #435b72; text-anchor: start }
+      .key { font-size: 19px; font-weight: bold; text-anchor: start }
+      .head { font-size: 25px; font-weight: bold; fill: #132b45 }
+      .label { font-size: 20px; font-weight: bold }
+      .ctl { fill: #1e53a2 }
+      .pcm { fill: #007360 }
+      .fb { fill: #84367a }
+      .host { fill: #fff; stroke: #829ebf; stroke-width: 2 }
+      .source { fill: #e3f6f1; stroke: #429688; stroke-width: 2 }
+      .chip { fill: #142f48 }
+      .command { stroke: #1e53a2; stroke-width: 3; stroke-dasharray: 9 5; fill: none; marker-end: url(#blue) }
+      .stream { stroke: #007360; stroke-width: 5; fill: none; marker-end: url(#teal) }
+      .reply { stroke: #84367a; stroke-width: 4; stroke-dasharray: 2 7; stroke-linecap: round; fill: none; marker-end: url(#plum) }
+    </style>
+  </defs>
+  <rect width="960" height="938" fill="#fafcfe"/>
+  <rect width="960" y="388" height="359" fill="#edf3f9"/>
+  <path stroke="#a8bacb" stroke-width="2" d="M0 70H960M0 388H960M0 747H960"/>
+  <g>
+    <text class="title" x="172" y="45">L3 / Source Pages</text>
+    <path class="command" d="M377 36h48"/><text class="key ctl" x="437" y="43">Control</text>
+    <path class="stream" d="M545 36h48"/><text class="key pcm" x="605" y="43">Audio</text>
+    <path class="reply" d="M713 36h48"/><text class="key fb" x="773" y="43">Feedback</text>
+  </g>
+  <g>
+    <text class="zone" x="31" y="101">USER SPACE</text>
+    <rect class="host" x="32" y="119" width="344" height="84" rx="8"/>
+    <text class="head" x="204" y="154">Python session service</text>
+    <text x="204" y="184">LAN remote · queue state</text>
+    <rect class="source" x="584" y="119" width="344" height="84" rx="8"/>
+    <text class="head" x="756" y="154">Full-track FLAC</text>
+    <text x="756" y="184">TIDAL or validated cache</text>
+    <rect class="host" x="32" y="265" width="344" height="84" rx="8"/>
+    <text class="head" x="204" y="300">Rust output</text>
+    <text x="204" y="330">ALSA · format and rate</text>
+    <rect class="source" x="584" y="265" width="344" height="84" rx="8"/>
+    <text class="head" x="756" y="300">Sealed PCM memfd</text>
+    <text x="756" y="330">S32_LE · stereo · 8 B/frame</text>
+    <path class="command" d="M377 166H581"/><text class="label ctl" x="480" y="152">Select</text>
+    <path class="command" d="M204 204V262"/><text class="label ctl" x="261" y="241">Play</text>
+    <path class="stream" d="M756 204V262"/><text class="label pcm" x="827" y="241">Decode</text>
+    <path class="command" d="M583 315H379"/><text class="label ctl" x="480" y="301">PCM fd</text>
+  </g>
+  <g>
+    <text class="zone" x="407" y="417">KERNEL</text>
+    <rect class="host" x="32" y="440" width="344" height="84" rx="8"/>
+    <text class="head" x="204" y="475">snd-usb-audio</text>
+    <text x="204" y="505">Pin folios · validate IOVAs</text>
+    <rect class="source" x="584" y="440" width="344" height="84" rx="8"/>
+    <text class="head" x="756" y="475">Same PCM pages</text>
+    <text x="756" y="505">64 KiB DMA windows</text>
+    <rect class="host" x="32" y="587" width="344" height="110" rx="8"/>
+    <text class="head" x="204" y="621">xhci-hcd</text>
+    <text x="204" y="652">Match tag · check length</text>
+    <text x="204" y="680">Refill that endpoint only</text>
+    <path class="command" d="M67 350V437"/><text class="label ctl" x="138" y="377">Bind / start</text>
+    <path class="command" d="M342 439V352"/><text class="label ctl" x="278" y="419">Status</text>
+    <path class="stream" d="M756 350V437"/>
+    <text class="label pcm" x="838" y="418">No copy</text>
+    <path class="command" d="M377 492H581"/><text class="label ctl" x="480" y="478">Pre-map</text>
+    <path class="command" d="M68 525V584"/><text class="label ctl" x="220" y="563">Initial OUT + IN URBs</text>
+    <path class="stream" d="M756 525V561Q756 575 742 575H488Q474 575 474 589V759Q474 773 460 773H371Q357 773 357 787V808"/>
+    <text class="label pcm" x="563" y="643">DMA read</text>
+    <text class="zone" x="754" y="615">TD LIMIT</text>
+    <path stroke="#9db4c8" stroke-width="2" d="M685 601V707"/>
+    <text class="label" x="805" y="656">1 OUT · 1 packet</text>
+    <text class="label" x="805" y="691">1 IN · 4 bytes</text>
+  </g>
+  <g>
+    <text class="zone" x="584" y="785">HARDWARE</text>
+    <rect class="chip" x="32" y="811" width="344" height="98" rx="8"/>
+    <text class="head" style="fill:#fff" x="204" y="852">xHCI controller</text>
+    <text style="fill:#d5e8f8" x="204" y="884">Intel 8086:4ded · rev 01</text>
+    <rect class="chip" x="584" y="811" width="344" height="98" rx="8"/>
+    <text class="head" style="fill:#fff" x="756" y="852">D90SE</text>
+    <text style="fill:#d5e8f8" x="756" y="884">USB High Speed · IF1 alt 1</text>
+    <path class="command" d="M65 698V808"/><text class="label ctl" x="105" y="735">TDs</text>
+    <path class="command" d="M176 810V700"/><text class="label ctl" x="229" y="735">Events</text>
+    <path class="reply" d="M311 810V700"/><text class="label fb" x="256" y="787">Q16</text>
+    <path class="stream" d="M377 842H581"/><text class="label pcm" x="480" y="828">OUT · PCM</text>
+    <path class="reply" d="M583 879H379"/><text class="label fb" x="480" y="906">IN · rate</text>
+  </g>
+</svg>
