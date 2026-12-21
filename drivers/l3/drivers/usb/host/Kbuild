@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0
+# External object list for the pinned NUC configuration.
+obj-m := xhci-hcd.o
+CFLAGS_xhci-trace.o := -I$(src)
+xhci-hcd-y := xhci.o xhci-mem.o xhci-ext-caps.o xhci-ring.o xhci-hub.o \
+	xhci-dbg.o xhci-trace.o xhci-debugfs.o

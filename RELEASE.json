@@ -1,0 +1,23 @@
+{
+  "edition": "public",
+  "kernel_release": "7.3.4-nuc-rt-cpucross",
+  "native_audio_core_sha256": "29d194a54af8a9cd3c6bc14dc8faa124b482ea79c74ae87f9c435a3c4f0cdb93",
+  "native_build_script_sha256": "2806cc822cab8fc91adc8aaceee5b52577bf931f334680ce13e6d0980be569b9",
+  "native_features": [
+    "playback-session",
+    "tidal-transfer"
+  ],
+  "native_flac_worker_sha256": "a5e7668a1488577339b803313965c89a901418d44739dbbad691ce33d04dd013",
+  "output": "source-pages",
+  "pcm_abi_sha256": "53c11da76a077e0776da49f099bf827e04641f6a751fc69862cc9d857fc9990b",
+  "platform": "debian-13-amd64",
+  "player_revision": "6c8fc616fb40a036876a514dd594325a97222177",
+  "reference_dac": "D90SE",
+  "remote": "next",
+  "runtime": "extreme-0.7.0-preview.1-public.tar.gz",
+  "rust_source_sha256": "0d0550d689cbec3b66aa0d1815baf95cec7afb0939a082613be9ca2629ec553c",
+  "session_host": true,
+  "source": "extreme-0.7.0-preview.1-public-source.tar.gz",
+  "source_revision": "8640ed8f8a6b1ebb840abb7842a7fbd4190cd5d1",
+  "version": "0.7.0-preview.1"
+}

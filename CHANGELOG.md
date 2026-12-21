@@ -1,0 +1,54 @@
+# TIDAL Extreme 版本紀錄
+
+## 0.7.0-preview.1 — 2026-12-21
+
+實驗性參考版，離線候選。這一版的實機播放、升級與回退仍待驗。
+
+- 繁體中文遙控器會顯示下載進度、讀取和解碼狀態。可用「下一首播放」或「加到佇列末尾」安排單曲、專輯、歌單和 Mix。從「接下來」移動已排入的曲目時，只移動選定的那一列。[操作說明](README.md#排好接下來的歌)
+- 搜尋同時顯示歌曲和歌單。刪除自建歌單與取消收藏別人的歌單分開確認。保留歌單曲序、重複曲和不可用的位置。
+- 一般版只讀取目前 TIDAL 帳號的收藏。換帳後重新讀取，空庫與讀取失敗分開顯示。日常編輯先等 TIDAL 成功，再更新記憶體中的內容。
+- 沿用整首 PCM 準備及 Source Pages 直送。提供[同次開機切換與回退](docs/INSTALL.md)、[離線重建說明](RELEASE_PROVENANCE.md)和[DAC 預檢](docs/DAC-PREFLIGHT.md)。
+
+## 上游 SROVA 摘記
+
+以下沿用上游的獨立版號與功能摘要。Extreme 的適用範圍請看[本版首頁](README.md)和[第三方聲明](NOTICE.md)。
+
+## 2.1 (`2.1-1`) — 2026-10-22
+
+Version 2.1 strengthens DAC availability, Spotify Connect integration,
+Qobuz navigation and everyday interface reliability. It retains the
+existing audio architecture and the permanent HTTP API port 8081.
+
+### About Highlights
+
+- Improved DAC hotplug recovery and selected-device availability.
+- Hardened Spotify Connect/Soloist lifecycle and DAC ownership recovery.
+- Improved Qobuz artist navigation and streaming-library presentation.
+- Viewport-aware context menus and refined Spotify Settings.
+- Enhanced About page with installed-version details and release highlights.
+- Restored the Radio Stop control in Now Playing.
+
+## 2.0 (`2.0-1`) — 2026-09-25
+
+Version 2.0 adds Qobuz as a full online provider alongside TIDAL and expands
+SROVA's provider-aware playback, navigation and recommendation model.
+
+### About Highlights
+
+- Full Qobuz integration alongside TIDAL.
+- Optional Spotify Connect integration through Soloist.
+- Provider-aware Radio, Infinite Play and Auto-Mix.
+- Unified provider-aware search, discovery and navigation.
+- Playback, DAC selection and interface refinements.
+
+## 1.4 (`1.4-1`) — 2026-08-28
+
+### Added
+
+- SROVA Cast now includes the accepted SROVA Clock presentation in the player-side Cast display, with the final header spacing and playback-state presentation behaviour.
+
+## 1.3 (`1.3-1`) — 2026-08-19
+
+### Added
+
+- Now Playing can open the matching TIDAL album when SROVA has a confident album identity.

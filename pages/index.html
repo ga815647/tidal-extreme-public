@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-src http:; img-src 'self' http:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#101113">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Extreme">
+  <title>Extreme · 音樂遙控器</title>
+  <link rel="icon" href="./extreme-64.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./extreme-192.png">
+  <link rel="stylesheet" href="./home.css">
+  <script defer src="./home.js"></script>
+</head>
+<body>
+  <main>
+    <div class="sound" aria-hidden="true"><span></span><img src="./extreme-192.png" width="100" height="100" alt=""><span></span></div>
+    <h1>EXTREME</h1>
+    <p id="intro">安裝手機音樂遙控器</p>
+    <form id="setup" novalidate>
+      <label for="ip">播放器區網位址</label>
+      <div class="address">
+        <input id="ip" aria-describedby="notice" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="區網 IP 或主機名稱.local" maxlength="112" required>
+      </div>
+      <button id="install" type="button" hidden>安裝 Extreme</button>
+      <button id="connect" type="submit">連線到播放器</button>
+      <button id="cancel" type="button" class="secondary" hidden>取消</button>
+      <p id="notice" role="status" aria-live="polite"></p>
+      <p id="offline" role="status"></p>
+    </form>
+    <p class="local"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 16a5.5 5.5 0 0 1 7 0M12 20h.01"/></svg><span>位址只存在這台裝置，手機直連播放器。</span></p>
+    <noscript>請啟用 JavaScript。 Enable JavaScript to connect.</noscript>
+  </main>
+  <template id="player"><iframe title="Extreme 音樂遙控器" hidden referrerpolicy="no-referrer" allow="local-network-access; local-network" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe></template>
+</body>
+</html>

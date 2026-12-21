@@ -1,0 +1,211 @@
+@charset "UTF-8";
+.ns-dock, .ns-dialog {
+    --accent:#ff994e;
+    --muted:#b5b7c0;
+    --rule:1px solid #38393d;
+    color:#f6f4ef;
+    font:500 15px/1.45 "Hanken Grotesk","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+}
+:is(.ns-dock,.ns-dialog) button {
+    background:none;
+    color:inherit;
+    font:inherit;
+    border:0;
+    padding:0;
+    min-width:44px;
+    min-height:44px;
+    cursor:pointer;
+}
+:is(.ns-dock,.ns-dialog) :focus-visible {
+    outline:2px solid var(--accent);
+    outline-offset:-2px;
+    border-radius:6px;
+}
+.ns-dock {
+    position:fixed;
+    top:calc(10px + env(safe-area-inset-top));
+    right:calc(clamp(12px,5vw,32px) + env(safe-area-inset-right));
+    z-index:10;
+    display:flex;
+    gap:6px;
+    align-items:center;
+}
+.ns-dock button { display:flex; gap:6px; align-items:center; justify-content:center }
+.ns-dock svg { width:21px; height:21px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round }
+.ns-device svg { color:var(--accent) }
+.ns-device span, .ns-path span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ns-device span { max-width:min(24vw,240px); font-size:14px }
+.ns-dock .ns-device:has(.ns-boot:not([hidden])) {
+    display:grid;
+    grid-template-columns:auto auto;
+    align-content:center;
+    row-gap:0;
+    justify-items:start;
+}
+.ns-device svg { grid-row:1 / 3 }
+.ns-device :is(span,.ns-boot) { grid-column:2 }
+.ns-boot {
+    color:var(--muted);
+    font-size:.75rem;
+    line-height:1.5;
+    font-weight:650;
+    white-space:nowrap;
+}
+.ns-boot[data-mode=l3_ready] { color:var(--accent) }
+.ns-dialog .ns-boot-info p { margin:0 0 12px; white-space:pre-line }
+@media (max-width:799px) and (max-height:630px) {
+    .ns-dock { top:calc(2px + env(safe-area-inset-top)) }
+}
+@media (max-width:700px) { .ns-gear span { display:none } }
+
+.ns-dialog {
+    box-sizing:border-box;
+    margin:auto;
+    width:min(420px,90vw);
+    max-width:none;
+    max-height:calc(100dvh - 44px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding:0 clamp(16px,6vw,24px) 22px;
+    overscroll-behavior:contain;
+    border:1px solid #424348;
+    border-radius:16px;
+    background:#1a1b1f;
+    overflow-wrap:anywhere;
+}
+.ns-dialog::backdrop { background:rgb(0 0 0 / .73) }
+.ns-head {
+    position:sticky;
+    top:0;
+    z-index:1;
+    padding:14px 0 10px;
+    background:#1a1b1f;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+}
+.ns-dialog h2 { font-size:20px; margin:0 }
+.ns-dialog h3 { font-size:13px; margin:16px 0 9px; color:var(--accent); letter-spacing:.05em }
+.ns-dialog h3:first-child { margin-top:6px }
+.ns-dialog .ns-close { font:300 30px/1 sans-serif }
+.ns-dialog .ns-row, .ns-dialog dl div {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    min-height:52px;
+    padding:4px 0;
+    box-sizing:border-box;
+    border-top:var(--rule);
+}
+.ns-dialog .ns-row { width:100%; cursor:pointer; color:inherit; text-decoration:none }
+.ns-dialog button.ns-row::after {
+    content:"";
+    width:6px;
+    height:6px;
+    margin:0 6px 0 2px;
+    border:solid var(--muted);
+    border-width:1.5px 1.5px 0 0;
+    transform:rotate(45deg);
+    flex:none;
+}
+.ns-path span { color:var(--muted); font-size:14px; margin-left:auto; max-width:52% }
+.ns-dialog :is(.ns-login,.ns-connection) div.ns-row { cursor:default }
+.ns-route { color:var(--muted); margin-left:auto; font-size:14px }
+.ns-dialog .ns-auth { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.ns-dialog :is(.ns-login,.ns-connection) .ns-row button { flex:none; color:var(--accent); font-weight:600 }
+.ns-dialog .ns-login .ns-row button:disabled { color:var(--muted) }
+.ns-dialog .ns-account-note:empty { display:none }
+.ns-dialog [hidden] { display:none !important }
+.ns-dialog { scrollbar-width:none }
+.ns-dialog::-webkit-scrollbar { display:none }
+.ns-dialog [role=switch] {
+    appearance:none;
+    flex:none;
+    margin:0;
+    width:42px;
+    height:24px;
+    background:#595b60;
+    border-radius:16px;
+    cursor:pointer;
+}
+.ns-dialog [role=switch]::before { content:""; display:block; width:18px; height:18px; margin:3px; background:#eee; border-radius:50% }
+.ns-dialog [role=switch]:checked { background:var(--accent) }
+.ns-dialog [role=switch]:checked::before { margin-left:21px; background:#291508 }
+.ns-dialog [role=switch]:focus-visible { outline-offset:3px }
+.ns-dialog p { color:var(--muted); font-size:13px; line-height:1.65; margin:9px 0 0 }
+.ns-dialog dl { margin:0 }
+.ns-dialog dt { color:var(--muted); flex:none }
+.ns-dialog dd { text-align:right; font-weight:650; margin:0 }
+.ns-dialog .ns-back { margin-top:14px }
+.ns-dialog .ns-field { display:grid; gap:7px; margin:12px 0; color:var(--muted) }
+.ns-field input, .ns-field select {
+    color:inherit; background:#101113; border:1px solid #555760; border-radius:9px;
+    font:inherit; font-size:16px; width:100%; min-width:0; min-height:46px;
+    padding:8px 12px; box-sizing:border-box;
+}
+.ns-dialog .ns-action, .ns-challenge a {
+    display:flex; justify-content:center; align-items:center; margin:14px 0 6px; width:100%; min-height:46px;
+    background:var(--accent); color:#201408; font-weight:700; border-radius:10px; text-decoration:none;
+}
+.ns-dialog :disabled { cursor:default; opacity:.6 }
+.ns-dialog .ns-action:disabled { background:#404147; color:inherit }
+.ns-dialog .ns-code { font-size:28px; display:block; text-align:center; margin-top:15px; letter-spacing:.15em }
+.ns-dialog .ns-usage { color:var(--accent); font-size:15px }
+.ns-dialog .ns-storage-note { font-size:14px; color:inherit }
+.ns-dialog p:empty { display:none }
+.ns-dialog :is(.ns-home,.ns-connection) { margin-top:16px }
+.ns-dialog .ns-install { font-weight:650 }
+.ns-install svg { width:21px; height:21px; fill:none; stroke:var(--accent); stroke-width:1.8; stroke-linecap:round }
+@media (display-mode:standalone) {
+    .ns-dialog .ns-home { display:none }
+}
+@media (forced-colors:active) {
+    .ns-dialog [role=switch] { appearance:auto }
+    .ns-dialog [role=switch]::before { display:none }
+}
+@media (max-width:360px) {
+    .ns-dialog { padding-inline:16px }
+    .ns-dialog dl div { font-size:14px; min-height:46px; gap:6px }
+}
+
+/* Session library, sharing the existing single-column settings dialog. */
+.library-required {
+    background:none; border:0; padding:0; color:var(--hot); cursor:pointer;
+    font:inherit; font-size:.9rem; min-height:44px;
+}
+.bar:has(.library-required:not([hidden])) .wordmark { display:none }
+.ns-library {
+    border-top:var(--rule); margin:10px 0 16px; padding-top:16px;
+    scroll-margin-top:68px; font-variant-numeric:tabular-nums;
+}
+.ns-library > strong { font-size:16px }
+.ns-library > p { font-size:14px; margin:6px 0 12px }
+.ns-library .nl-note, .ns-library .nl-direction { color:var(--accent); font-weight:600 }
+.ns-library fieldset { margin:12px 0; padding:0; border:0; min-width:0 }
+.ns-library legend { color:var(--muted); font-size:13px; margin-bottom:4px }
+.ns-library fieldset label {
+    display:flex; align-items:center; gap:8px; cursor:pointer;
+    padding:6px; min-height:46px; border-radius:9px; font-size:14px;
+}
+.ns-library fieldset label:has(:checked) { background:#ff994e19; color:var(--accent) }
+.ns-library input[type=radio] { width:18px; height:18px; flex:none; margin:0 }
+.ns-library .ns-field { font-size:14px }
+.ns-library input[type=file] { padding:6px; font-size:13px }
+.ns-library input::file-selector-button {
+    font:inherit; color:var(--accent); background:none; border:none; min-height:32px; cursor:pointer;
+}
+.ns-library .nl-actions {
+    display:flex; align-items:center; gap:12px; position:sticky; bottom:-22px;
+    padding:12px 0; background:#1a1b1f; border-top:var(--rule); margin-top:12px;
+}
+.ns-library .nl-actions .ns-action { margin:0; flex:1; font-size:14px; padding:6px 10px }
+.ns-library .nl-issues { padding-left:1.3em; font-size:14px; line-height:1.6 }
+.ns-library li + li { margin-top:6px }
+.ns-library :is(input,select,button) { scroll-margin-block:74px }
+.ns-library summary { min-height:44px; line-height:44px; cursor:pointer; color:var(--accent) }
+.ns-library details { margin-bottom:8px }
+.ns-library dd { font-size:14px }
+.ns-library dl div { min-height:42px }
+
+@media (max-width:500px) {
+    .ns-library .nl-actions { gap:6px }
+}

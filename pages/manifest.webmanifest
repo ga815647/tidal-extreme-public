@@ -1,0 +1,18 @@
+{
+  "name": "Extreme",
+  "short_name": "Extreme",
+  "description": "用手機直接遙控同一區網的 Extreme 播放器。",
+  "lang": "zh-Hant-TW",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "launch_handler": {"client_mode": "focus-existing"},
+  "theme_color": "#101113",
+  "background_color": "#101113",
+  "prefer_related_applications": false,
+  "icons": [
+    {"src": "./extreme-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "./extreme-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "./extreme-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

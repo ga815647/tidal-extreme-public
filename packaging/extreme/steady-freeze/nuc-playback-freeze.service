@@ -1,0 +1,17 @@
+[Unit]
+Description=Freeze the idle NUC console during playback
+Requires=nuc-playback-freeze.socket
+After=nuc-playback-freeze.socket
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/tidal-extreme/playback-freeze.py serve
+ExecStopPost=/usr/bin/python3 -B /usr/local/libexec/tidal-extreme/playback-freeze.py cleanup
+User=root
+Group=root
+UMask=0077
+RuntimeDirectory=nuc-playback-freeze
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+TimeoutStopSec=4s
+NoNewPrivileges=yes

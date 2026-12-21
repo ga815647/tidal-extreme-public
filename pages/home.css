@@ -1,0 +1,35 @@
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html { color-scheme: dark; background: #101113; color: #f8f7f5; font: 100%/1.55 system-ui, sans-serif }
+body { margin: 0; min-height: 100dvh; display: grid; grid-template-columns: minmax(0,1fr); place-items: center }
+main { text-align: center; width: min(100%, 27rem); padding: 2.5rem 1.5rem 2rem }
+.sound { display: flex; align-items: center; gap: 1.25rem; justify-content: center }
+.sound img { border-radius: 23%; box-shadow: 0 0 60px #fa772116, 0 4px 14px #0007 }
+.sound span { display: flex; justify-content: space-between; align-items: center; flex: 1 }
+.sound span:last-child { transform: scaleX(-1) }
+.sound i { width: 2px; border-radius: 2px; background: #fa8535 }
+h1 { font-size: 1.75rem; font-weight: 800; letter-spacing: .18em; margin: 1rem -.18em .25rem 0 }
+p { margin: 0; color: #c8cace }
+form { text-align: left; margin-top: 2.2rem; min-height: 14rem }
+label { display: block; font-size: .94rem; font-weight: 600; margin-bottom: .5rem }
+.address { display: flex; align-items: center; border-radius: .85rem; border: 1px solid #44474e; background: #1b1d21; color: #b9bbc0; padding-right: 1rem }
+.address:focus-within { outline: 2px solid #ff8c40; outline-offset: 2px }
+input,button { font: inherit; color: inherit; width: 100%; min-height: 3.35rem; border: 0; border-radius: .85rem }
+input { background: transparent; padding: 0 1rem; min-width: 0; font-size: 1.1rem; color: #fff; outline: none; font-variant-numeric: tabular-nums }
+input::placeholder { color: #999da6 }
+button { margin-top: .85rem; background: #ff8b3a; color: #171413; font-weight: 700; cursor: pointer }
+button:active { background: #ffab6c }
+button:disabled { opacity: .65; cursor: wait }
+button:focus-visible { outline: 2px solid white; outline-offset: 3px }
+button.secondary { color: #ff9d59; background: transparent; margin: .35rem 0 0 }
+#notice { margin-top: 1rem; min-height: 3.1rem; text-align: left }
+#notice.error,#offline { color: #ffaf83 }
+.local { display: flex; gap: .4rem; justify-content: center; align-items: center; margin-top: 2.5rem; font-size: .875rem; color: #a6a9b1 }
+.local svg { flex: none }
+iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: none; background: #101113 }
+@media (max-height: 660px) {
+  main { padding: 1rem }
+  .sound img { width: 62px; height: 62px }
+  h1,form,.local,#notice { margin-top: .75rem }
+  input,button { min-height: 3rem }
+}

@@ -1,0 +1,367 @@
+import {request} from "./request.js?v=1";
+import {createFavorites} from "./favorites.js?v=5";
+import {createLibrary} from "./library.js?v=15";
+import {createPlayback} from "./playback.js?v=9";
+import {mountPlayer} from "./player.js?v=14";
+import {mountSettings} from "./settings.js?v=20";
+import {createCatalog} from "./catalog.js?v=6";
+import {createNucCatalog} from "./catalog-nuc.js?v=7";
+import {mountBrowse} from "./browse.js?v=28";
+import {createQueue,mountQueue} from "./queue.js?v=13";
+
+const shell = `
+<header class="bar">
+  <div class="wordmark"><svg width="32" height="24" viewBox="0 0 36 26" aria-hidden="true">
+    <path fill="currentColor" d="M7 2H36L31 7H4ZM4 10H30L25 15H1ZM2 18H24L19 23H0Z"/></svg>EXTREME</div>
+  <button type="button" class="library-required" hidden>核對收藏以播放</button>
+  <div class="settings"></div>
+</header>
+<div class="library-warning" role="status" hidden></div>
+<nav aria-label="探索音樂">
+  <button data-nav="radio"><svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="2"/><path d="M8 7a7 7 0 0 0 0 10M16 7a7 7 0 0 1 0 10M5 4a11 11 0 0 0 0 16M19 4a11 11 0 0 1 0 16"/></svg>Radio</button>
+  <button data-nav="search"><svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜尋</button>
+  <button data-nav="genre"><svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>曲風</button>
+  <button data-nav="collection" aria-label="我的收藏"><svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 20.5 3.7 12a5.5 5.5 0 0 1 7.8-7.8l.5.5.5-.5a5.5 5.5 0 0 1 7.8 7.8Z"/></svg>收藏</button>
+</nav>
+<main tabindex="-1" hidden></main>
+<div class="player"></div>`;
+
+const value = getter => typeof getter === "function" ? getter() : getter;
+const view = kind => kind === "genres" ? "genre" : kind;
+const queueTarget = snapshot => snapshot.source === "tidal" && !snapshot.live ? snapshot.target : null;
+
+export function boot(root, dependencies = {}) {
+    root.innerHTML = shell;
+    const find = selector => root.querySelector(selector);
+    const player = find(".player"), main = find("main");
+    const life = new AbortController();
+    const {signal} = life;
+    const listen = (el,type,handler) => el.addEventListener(type,handler,{signal});
+    const send = (url,options = {},timeout) => (dependencies.request || request)(url,{
+        ...options, signal:options.signal ? AbortSignal.any([signal,options.signal]) : signal
+    },timeout);
+    const nuc = !dependencies.provider && !Object.hasOwn(dependencies,"account") &&
+        createNucCatalog({request:send,onInvalid:() => {changed(); playback.refresh();}});
+    const source = nuc || dependencies;
+    let host = {};
+    const gate = find(".library-required");
+    const warning = find(".library-warning");
+    function showWarning(message = "") {
+        host.warning = message;
+        if (warning.textContent === message) return;
+        for (const output of root.querySelectorAll(".library-warning")) {
+            output.textContent = message;
+            output.hidden = !message;
+        }
+    }
+    function admission() {
+        gate.hidden = !host.logged || library.canPlay();
+        player.inert = !gate.hidden;
+    }
+    function retirePlaylist(id,local) {
+        // Include Forward entries, leaving unrelated navigation in place.
+        const active = stack[index];
+        stack.forEach((route,i)=>{
+            if (route.kind === "playlist" && !!route.library === local && route.id === id)
+                stack[i] = {...stack[i-1]};
+        });
+        return active !== stack[index];
+    }
+    const library = nuc ? createLibrary({request:send,host:()=>host,
+        invalidate(kind,info,change) {
+            if (kind === "deleted") {
+                const id = info.deleted_playlist_id;
+                nuc.invalidate("myplaylists",id);
+                if (id && retirePlaylist(id,false)) return history.back();
+                // The user may have navigated away before the receipt.
+                const route = stack[index];
+                if ((route.kind === "search" && route.query) ||
+                    (!id && route.kind === "playlist" && !route.library)) render();
+                return;
+            }
+            if (kind === "logout") {
+                // Retire this account immediately, even if the next status read fails.
+                host = {};
+                nuc.observe({logged_in:false});
+                favorites.observe(false);
+                admission();
+                changed();
+                return;
+            }
+            admission();
+            if (info?.warning != null) showWarning(info.warning);
+            if (info?.collection) favorites.sync(info);
+            else if (change && change.type !== "playlist") favorites.acknowledge(change);
+            if (kind === "mode" && !info?.pending_mode) favorites.observe(host.logged && library.canPlay(),true);
+            if (kind === "edit" && change?.type === "playlist" && ["delete","unfollow"].includes(change.op)) {
+                if (retirePlaylist(change.key,true)) return history.back();
+                if (!info) return;
+            }
+            // Keep the pending detail mounted until its own receipt arrives.
+            const route = stack[index];
+            if (kind === "edit" && route?.library && library.removing(route.id) &&
+                info?.collection_complete && !info.collection.playlists.some(p=>p.key === route.id)) return;
+            if ((kind === "edit" || kind === "mode") &&
+                (stack[index]?.kind === "collection" || stack[index]?.library)) render();
+        }}) : null;
+    const favorites = nuc ? createFavorites({root,request:send,account:nuc.account,library,
+        invalidate(type) {
+            nuc.invalidate(type === "track" ? "mysongs" : "myalbums");
+            if (stack[index]?.kind === "collection") render();
+        }}) : null;
+    const playback = createPlayback({request:send,openStream:dependencies.openStream,
+        onCatalogStatus:body => {
+            if (!nuc) return;
+            const reset = nuc.observe(body);
+            if (body.session_settings != null || body.logged_in === false) {
+                host = {enabled:body.session_settings === 1, logged:body.logged_in === true,
+                    accountSync:body.account_sync, epoch:playback.get().version?.epoch,
+                    sessionHost:body.session_host === true,
+                    libraryStatus:body.library_status, libraryOwner:body.library_owner, canStart:body.library_can_start,
+                    logoutFailed:body.logout_failed === true,
+                    account:body.tidal_library_account, expiry:body.tidal_expiry_band};
+                showWarning(body.library_warning);
+                library.observe();
+                admission();
+                favorites.observe(host.enabled && host.logged && library.canPlay());
+            }
+            if (reset) changed();
+        },
+        onQueueChange:version => queue.onQueueChange(version)});
+    const newQueue = () => createQueue({request:send,onChange:playback.refresh,online:dependencies.online,
+        foreground:() => !signal.aborted && account && account !== "logged-out" && account === value(source.account) &&
+            (!library || library.canPlay()) ? playback.get() : null});
+    let queue = newQueue();
+    let catalog, account, radio, stack, index, generation, unmount, returnFocus;
+
+    // History carries no account, query, track identity or title. A previous
+    // account's entry cannot reopen a detail or resurrect its provider data.
+    function reset() {
+        account = value(source.account);
+        radio = value(source.radioVisible);
+        catalog = createCatalog({provider:source.provider,account:() => value(source.account),
+            radioVisible:() => value(source.radioVisible),library});
+        generation = crypto.getRandomValues(new Uint32Array(4)).join("-");
+        stack = [{kind:"now"}];
+        index = 0;
+        returnFocus = null;
+        history.replaceState({generation,index},"");
+        render();
+    }
+    function changed() {
+        if (account === value(source.account) && radio === value(source.radioVisible)) return false;
+        queue.dispose();
+        queue = newQueue();
+        reset();
+        return true;
+    }
+    function navigate(route) {
+        if (signal.aborted || changed()) return;
+        if (route.kind === "back") {
+            if (index) history.back();
+            return;
+        }
+        if (route.kind === stack[index].kind && !route.id && !route.refresh && !route.collectionSearch) return;
+        const previous = stack[index];
+        if (route.kind === "collection" && previous.collectionShelf) {
+            // The Collection tab returns to the same filtered shelf as Back.
+            let parent = index - 1;
+            while (stack[parent]?.collectionShelf) parent--;
+            if (stack[parent]?.collectionSearch) return history.go(parent-index);
+            route.shelf = previous.collectionShelf;
+        }
+        if (!route.refresh) {
+            if (stack[index].kind === "now") returnFocus = document.activeElement;
+            index++;
+            stack.length = index;
+            history.pushState({generation,index},"");
+        }
+        stack[index] = route;
+        render(route.refresh ? null : previous);
+    }
+    // Navigation is synchronous. Animate only the arriving surface, never an
+    // outgoing copy of account data or an overlay that could intercept taps.
+    const tabs = ["radio","search","genres","collection"];
+    let motion = [];
+    function move(previous,kind,reverse) {
+        motion.forEach(animation => animation.cancel());
+        motion = [];
+        if (!previous || previous === "collection" && kind === previous || !player.animate || document.hidden ||
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const enter = (el,offset,duration) => {
+            const animation = el.animate([{transform:offset,opacity:.3},{transform:"none",opacity:1}],
+                {duration,easing:"cubic-bezier(.2,.75,.25,1)"});
+            motion.push(animation);
+        };
+        if (kind === "now" || previous === "now") {
+            if (kind === previous) return;
+            // Keep the transport, Radio actions and tab hit areas stationary.
+            if (kind === "now") {
+                enter(find(".np-cover"),"translateY(48px)",255);
+                enter(find(".np-line"),"translateY(15px)",220);
+                enter(find(".np-lyrics"),"translateY(35px)",235);
+            } else {
+                enter(find(".np-summary"),"translateY(-22px)",220);
+                enter(main,"none",175);
+            }
+            return;
+        }
+        const from = tabs.indexOf(previous), to = tabs.indexOf(kind);
+        const back = from >= 0 && to >= 0 ? to < from : reverse;
+        const step = Math.min(16,innerWidth * .025);
+        enter(main,"translateX(" + (back ? -step : step) + "px)",185);
+    }
+    function render(from, reverse = false) {
+        const previous = from?.kind;
+        unmount?.();
+        unmount = null;
+        main.replaceChildren();
+        const route = stack[index], now = route.kind === "now";
+        if (route.collectionSearch?.scope.aborted) delete route.collectionSearch;
+        if (route.kind === "collection" && previous && previous !== "collection" &&
+            !from.collectionShelf && library?.enabled()) library.enterCollection();
+        root.classList.toggle("browsing",!now);
+        main.hidden = now;
+        player.toggleAttribute("data-mini",!now);
+        move(previous,route.kind,reverse);
+        const close = find(".ns-close");
+        if (now) close.dataset.control = "now";
+        else delete close.dataset.control;
+        for (const tab of root.querySelectorAll("nav button")) {
+            tab.setAttribute("aria-pressed",String(tab.dataset.nav === view(route.kind)));
+        }
+        if (now) {
+            delete main.dataset.view;
+            returnFocus?.focus({preventScroll:true});
+            return;
+        }
+        main.dataset.view = view(route.kind);
+        main.scrollTop = 0;
+        main.focus({preventScroll:true});
+        if (route.kind === "queue") {
+            if (!queueTarget(playback.get())) {
+                main.innerHTML = '<p role="status">目前無法確認 TIDAL 佇列，請稍後重新開啟。</p>';
+                return;
+            }
+            const queueAction = async intent => {
+                if (signal.aborted || changed() || !queueTarget(playback.get()) || library && !library.canPlay()) {
+                    throw new Error("Queue target unavailable");
+                }
+                return queue.queueAction(intent);
+            };
+            unmount = mountQueue(main,{queue:{...queue,queueAction},navigate,playback});
+        } else if ((!source.provider || !account || account === "logged-out") &&
+            !(library?.enabled() && (route.kind === "collection" || route.library))) {
+            main.innerHTML = '<p role="status">尚未確認 NUC 的 TIDAL 登入，請確認主機的帳號狀態。</p>';
+        } else {
+            const queueAction = async (intent,active) => {
+                if (signal.aborted || changed()) return;
+                if (library && !library.canPlay()) {
+                    gate.click();
+                    if (intent.kind === "append" || intent.kind === "insertNext")
+                        throw new Error("Queue target unavailable");
+                    return;
+                }
+                await queue.queueAction(intent,active);
+                if ((intent.kind === "single" || intent.kind === "collection") && stack[index] === route)
+                    navigate({kind:"now"});
+            };
+            unmount = mountBrowse(main,{route,catalog,navigate,queueAction,playback,favorites,library});
+            if (route.kind === "search" && !route.query) main.querySelector("input").focus();
+        }
+    }
+
+    // Handle one level of route history before the player's own Escape shortcut.
+    listen(document,"keydown",event => {
+        if (event.key === "Escape" && !event.defaultPrevented && !main.hidden && !find("dialog[open]")) {
+            event.preventDefault();
+            navigate({kind:"back"});
+        }
+    });
+    let resumingQueue = false;
+    listen(document,"visibilitychange",() => {
+        if (!document.hidden) changed();
+        resumingQueue = !document.hidden && stack[index].kind === "queue";
+        playback.setVisible(!document.hidden);
+    });
+    listen(window,"catalog-change",changed);
+    listen(window,"popstate",event => {
+        if (changed()) return;
+        find("dialog[open]")?.close();
+        const prior = index;
+        const same = event.state?.generation === generation && stack[event.state.index];
+        index = same ? event.state.index : 0;
+        render(same && stack[prior],index < prior);
+    });
+    listen(find("nav"),"click",event => {
+        const tab = event.target.closest("button")?.dataset.nav;
+        if (tab) navigate({kind:tab === "genre" ? "genres" : tab});
+    });
+    // A peer jump can arrive as a status change with no queue reorder event.
+    let target = null, cursor = null, queueVersion = null;
+    const stopCursor = playback.subscribe(snapshot => {
+        const next = queueTarget(snapshot);
+        // During resume, get() can withhold a target without publishing a
+        // change. A queue opened then has no mounted view until ready arrives.
+        const remount = stack[index].kind === "queue" && !!unmount !== !!next;
+        // A selection may keep its target across preparation and commit.
+        // Neither the track ID nor the target identifies the committed row.
+        if (!remount && next === target && cursor === snapshot.queueIndex &&
+            queueVersion === snapshot.queueVersion) {
+            // The foreground read may have rendered without move menus before
+            // ready confirmed the same target. An outstanding read renders itself.
+            if (resumingQueue && next) {
+                resumingQueue = false;
+                queue.redisplay();
+            }
+            return;
+        }
+        resumingQueue = false;
+        cursor = snapshot.queueIndex;
+        queueVersion = snapshot.queueVersion;
+        target = next;
+        // Drop stale rows on loss of proof. Remounting after recovery reads the
+        // current absolute cursor even when a peer replayed the same track ID.
+        if (remount) {
+            render();
+            if (next) return;
+        }
+        queue.onQueueChange();
+    });
+    const stopPlayer = mountPlayer(player,{playback,navigate,request:send,account:nuc?.account,favorites});
+    const stopSettings = mountSettings(find(".settings"),{playback,request:send,nucCatalog:!!nuc,host:()=>host,library});
+    listen(gate,"click",()=>find(".ns-gear").click());
+    find(".ns-gear").dataset.nav = "settings";
+    find("dialog").dataset.view = "settings";
+    const results = new MutationObserver(() => {
+        if (main.dataset.view !== "search") return;
+        const row = main.querySelector(".b-row");
+        if (row) row.parentElement.dataset.results = "";
+        else main.querySelector("[data-results]")?.removeAttribute("data-results");
+    });
+    results.observe(main,{subtree:true,childList:true});
+    function dispose() {
+        if (signal.aborted) return;
+        motion.forEach(animation => animation.cancel());
+        life.abort();
+        results.disconnect();
+        unmount?.();
+        stopCursor();
+        stopPlayer();
+        stopSettings();
+        favorites?.dispose();
+        library?.dispose();
+        if (nuc) nuc.dispose();
+        queue.dispose();
+        playback.stop();
+    }
+    listen(window,"pagehide",dispose);
+    reset();
+    playback.setVisible(!document.hidden);
+    playback.start();
+    return dispose;
+}

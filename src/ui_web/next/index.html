@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#101113">
+  <meta name="application-name" content="Extreme">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Extreme">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="referrer" content="no-referrer">
+  <title>Extreme · 音樂遙控器</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="64x64" href="./extreme-64.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./extreme-192.png">
+  <link rel="apple-touch-icon" href="./extreme-192.png">
+  <link rel="stylesheet" href="./player.css?v=8">
+  <link rel="stylesheet" href="./browse.css?v=13">
+  <link rel="stylesheet" href="./queue.css?v=4">
+  <link rel="stylesheet" href="./settings.css?v=11">
+  <link rel="stylesheet" href="./base.css?v=8">
+</head>
+<body>
+  <dialog id="srovaVolumeSafetyModal" aria-labelledby="warning-title" role="alertdialog">
+    <h2 id="warning-title">播放前請確認硬體音量</h2>
+    <p>TIDAL Extreme 獨占 DAC，以固定 100% 數位音量輸出。手機、電腦、瀏覽器和系統音量鍵可能無法調整音量。</p>
+    <p>請確認 DAC、擴大機或主動式喇叭有硬體音量控制，並先調低音量。若耳機或喇叭前沒有硬體音量控制，請勿播放，以免損傷聽力或喇叭。</p>
+    <label><input type="checkbox"> 我了解必須用硬體調整音量，下次不再提醒</label>
+    <button type="button" class="srovaVolumeSafetyButton" disabled>請先閱讀警示（10 秒）</button>
+  </dialog>
+  <div id="remote" inert>正在載入播放器…</div>
+  <script src="../tidal-playback-feed.js?v=11"></script>
+  <script src="../tidal-catalog.js?v=3"></script>
+  <script type="module">
+    import {boot} from "./boot.js?v=53";
+    const root = document.querySelector("#remote");
+    const warning = document.querySelector("#srovaVolumeSafetyModal");
+    const key = "srovaVolumeSafetyWarningDismissedV1";
+    warning.addEventListener("cancel", event => event.preventDefault());
+    function start() {
+      let acknowledged = false;
+      try { acknowledged = localStorage.getItem(key) === "1"; } catch {}
+      root.inert = !acknowledged;
+      if (!acknowledged) {
+        const button = warning.querySelector("button");
+        const remember = warning.querySelector("input");
+        remember.checked = false;
+        button.disabled = true;
+        warning.showModal();
+        const until = performance.now() + 10000;
+        const tick = () => {
+          const seconds = Math.ceil((until - performance.now()) / 1000);
+          button.disabled = seconds > 0;
+          button.textContent = seconds > 0 ? `請先閱讀警示（${seconds} 秒）` : "我了解";
+          if (!button.disabled) clearInterval(timer);
+        };
+        const timer = setInterval(tick,250);
+        tick();
+        button.onclick = () => {
+          if (button.disabled || performance.now() < until) return;
+          if (remember.checked) {
+            try { localStorage.setItem(key,"1"); } catch {}
+          }
+          warning.close();
+          root.inert = false;
+          root.querySelector("button:enabled")?.focus();
+        };
+        window.addEventListener("pagehide", () => {
+          clearInterval(timer);
+          warning.close();
+          button.onclick = null;
+        },{once:true});
+      }
+      boot(root, window.nextRemoteDependencies);
+    }
+    start();
+    window.addEventListener("pageshow", event => { if (event.persisted) start(); });
+  </script>
+</body>
+</html>

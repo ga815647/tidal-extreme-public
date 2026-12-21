@@ -1,0 +1,22 @@
+[package]
+name = "tidal_transfer"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+publish = false
+# The local HTTPS fixture needs a private test-only trust root.
+autotests = false
+
+[dependencies]
+httpdate = "1"
+playback_session = { path = "../playback_session" }
+futures-util = "0.3"
+ring = "0.17"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "socks"] }
+tokio = { version = "1", features = ["macros", "time", "sync"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+
+[dev-dependencies]
+rcgen = "0.14"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+tokio = { version = "1", features = ["rt"] }

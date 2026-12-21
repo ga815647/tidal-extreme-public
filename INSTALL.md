@@ -21,7 +21,7 @@
 
 ## 下載和驗包
 
-在 [Beta 1](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.1) 的 Assets 下載下列 tar。GitHub 自動產生的 Source code 壓縮檔只含這個說明庫。播放器、播放器來源與 L3 來源都在安裝 tar 內，核心來源另附。
+在 [Beta 1](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.1) 的 Assets 下載下列 tar。GitHub 自動產生的 Source code 壓縮檔對應當時的標籤，不含安裝套件。播放器、播放器來源與 L3 來源都在安裝 tar 內，核心來源另附。
 
 在有 Python 3.13 的 Debian 13 以一般帳號執行，當前目錄需有下載檔。以下只核對檔案及解開內容。
 

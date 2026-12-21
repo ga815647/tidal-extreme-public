@@ -1,0 +1,15 @@
+[Unit]
+Description=Socket for the NUC playback freeze lease
+
+[Socket]
+ListenStream=/run/nuc-ram-daily/playback-freeze.sock
+Accept=no
+SocketUser=root
+SocketGroup=srova
+SocketMode=0660
+DirectoryMode=0755
+Backlog=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
