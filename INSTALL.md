@@ -63,3 +63,7 @@ printf '%s\n' "$KIT/$H/README.md" "$SRC/.agents/skills/tidal-extreme-tuning/refe
 ## 手機控制
 
 手機連同一個區網，開啟 `http://主機的區網IPv4:8081/`，使用自己的 TIDAL 訂閱。Android Chrome 從播放器「設定 → 安裝 Extreme」進入[手機安裝頁](https://extreme-remote.ga815647.chatgpt.site/)。iPhone 在 Safari 開啟區網播放器，選「分享 → 加入主畫面」。裝到手機的是遙控器，播放由主機負責。只在可信區網使用，不要轉送 8081 到網際網路。
+
+## 自行重建核心及 L3
+
+一般試裝可略過。先依核心來源的 README 編譯，保留原始樹和輸出目錄。在同一個 Bash 保留已匯出的 `KDIR`，執行 `export LOCALVERSION=-nuc-rt-cpucross`，再切到播放器來源根目錄依 `REBUILD.md` 的 L3 章節編譯。自己重建的檔案不會沿用發行簽章及摘要，不能直接替換已驗證的配對。
