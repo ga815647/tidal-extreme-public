@@ -1,4 +1,6 @@
-# TIDAL Extreme
+# Extreme
+
+**Beta 1**　[先看硬體和安裝步驟](INSTALL.md) · [下載主機套件與原始碼](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.1) · [Android 遙控器](https://extreme-remote.ga815647.chatgpt.site/)
 
 我拿一台閒置的雙核 N4505 NUC 播 TIDAL，從 RAM Play 一路改到 Linux USB Audio 和 xHCI 驅動。
 
@@ -10,7 +12,9 @@
 
 ## 目前進度
 
-**這裡先放專案說明與驗證進度。原始碼、安裝包和 Release 尚未公開。**
+這版只做 TIDAL，需要自己的訂閱帳號。手機是遙控器，音樂從主機的 USB 送到 DAC。
+
+**手邊沒有 D90SE 或指定的 Intel USB 控制器，請先看硬體條件，不必急著重裝系統。**
 
 | 項目 | 驗證範圍 |
 | --- | --- |
@@ -23,4 +27,16 @@
 
 **播放器固定以 100% 數位音量獨占輸出到 USB DAC。** 試聽前請先確認能用 DAC、前級或擴大機控制實際音量。
 
-感謝 SROVA 和 hiresTI Music Player 的原作者。這是個人實驗計畫，與 TIDAL 官方無關。
+## 原始碼與使用範圍
+
+發行附件的安裝 tar 內有 `kit/public/*-public-source.tar.gz`，包含播放器、L3 驅動、手機入口、建置步驟及授權文件。Linux 核心來源另附。GitHub 的 Code 按鈕只會下載這個說明庫。
+
+感謝 [SROVA](https://github.com/srova-music/player) 和 [hiresTI Music Player](https://github.com/yelanxin/hiresTI) 的原作者。播放器採 GPLv3，Linux 驅動採 GPLv2，其他元件見來源包的 `NOTICE.md` 及個別授權。
+
+這是非官方實驗計畫，未獲 TIDAL 背書。[TIDAL 開發文件](https://developer.tidal.com/documentation/api-sdk/api-sdk-overview) 指定第三方播放須使用官方 Player 模組。這版使用自訂播放路徑，未確認另有授權。請先閱讀[服務條款](https://tidal.com/terms)並評估帳號及服務使用風險。套件不含音樂、帳號或訂閱。
+
+## English
+
+Extreme is an experimental, unofficial Linux player for a specific USB audio setup. **Exclusive output is fixed at 100% digital volume.** Check downstream volume control before playback. The reference system uses a dual-core N4505 NUC, Debian 13 amd64, HS02 and D90SE. The USB controller, port and device descriptors must match. Cold boot and rollback from a clean installation have not been verified on hardware. Long-duration testing is in progress.
+
+See the [installation guide](INSTALL.md) before changing a machine. The release tar includes the player and L3 sources under `kit/public/`. Kernel sources are a separate asset. The custom playback path does not use the official Player module specified in TIDAL’s developer documentation. No separate authorization has been verified.
