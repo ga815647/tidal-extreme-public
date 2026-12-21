@@ -101,9 +101,14 @@ Use the matching GCC 14 toolchain and pahole. Set KDIR to that tree's absolute
 path. The kernel, headers, built modules and signing keys are external
 prerequisites for a host deployment.
 
+After building the kernel, keep its source and output directories in place.
+In the same Bash session, keep `KDIR` exported and change back to the
+player source root containing `drivers/l3/` before running this block.
+
 ```sh
 set -eu
 : "${KDIR:?Set KDIR to the prepared kernel build directory}"
+export LOCALVERSION=-nuc-rt-cpucross
 test "$(make -s -C "$KDIR" kernelrelease)" = 7.3.4-nuc-rt-cpucross
 test -s "$KDIR/vmlinux"
 test -s "$KDIR/Module.symvers"
