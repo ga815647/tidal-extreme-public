@@ -3,7 +3,7 @@
 [![發行版](https://img.shields.io/github/v/release/ga815647/tidal-extreme-public?include_prereleases&label=release&color=146158)](https://github.com/ga815647/tidal-extreme-public/releases)
 [![Debian 13 amd64](https://img.shields.io/badge/Debian-13%20amd64-A81D33?logo=debian&logoColor=white)](INSTALL.md)
 [![USB Audio L3 1×1](https://img.shields.io/badge/USB%20Audio-L3%20%C2%B7%201%C3%971-315877)](docs/ENGINEERING.md)
-[![播放器授權](https://img.shields.io/github/license/ga815647/tidal-extreme-public?color=435672)](LICENSE)
+[![播放器授權](https://img.shields.io/badge/license-GPL--3.0-435672)](LICENSE)
 
 Extreme 是為 Debian 13 amd64 專用主機設計的實驗性 TIDAL 播放器。用手機選歌，主機先把整首 FLAC 解碼到 RAM，再逐包送往 USB DAC。這樣會多用記憶體，起播也可能稍慢，但當首開始播放後，就不必再等網路下載或解碼。
 
