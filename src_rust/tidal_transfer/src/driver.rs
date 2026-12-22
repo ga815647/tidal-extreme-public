@@ -12,6 +12,8 @@ use tokio::{sync::watch, time::Instant};
 pub struct Dispatch<'a> {
     pub start: t::Effect,
     pub source: Source<'a>,
+    /// Last instant to dispatch this offer. Also bounds the receive unless
+    /// the caller supplied the provider's deadline via a checkpoint.
     pub expires: Instant,
     pub cancel: &'a CancellationToken,
     pub online: watch::Receiver<bool>,
@@ -141,6 +143,12 @@ impl Routes {
                 return Err(p::Failure::Fatal);
             }
         }
+        let receive_expires = crate::receive_expiry(job.expires, checkpoint);
+        if receive_expires.is_none()
+            && (!matches!(job.mode, p::Mode::Fixed(_)) || job.limits.max_retries != 0)
+        {
+            return Err(p::Failure::Fatal);
+        }
         let enabled = p::Enabled {
             direct: self.direct.is_some(),
             warp: self.warp.is_some(),
@@ -164,7 +172,10 @@ impl Routes {
             if job.cancel.is_cancelled() {
                 return Err(p::Failure::Cancelled);
             }
-            if Instant::now() >= job.expires {
+            let now = Instant::now();
+            if receive_expires.is_some_and(|at| now >= at)
+                || (now >= job.expires && !matches!(effect, Some(p::Effect::Finished(_))))
+            {
                 return Err(p::Failure::RefreshSource);
             }
             let (attempt, route) = match effect.take() {
@@ -253,7 +264,7 @@ impl Routes {
                     tokio::select! {
                         biased;
                         _=job.cancel.cancelled()=>return Err(p::Failure::Cancelled),
-                        _=tokio::time::sleep_until(job.expires)=>return Err(p::Failure::RefreshSource),
+                        _=crate::wait_for_expiry(receive_expires)=>return Err(p::Failure::RefreshSource),
                         _=promotion(&mut job.promote)=>{
                             claim(&mut job.promote,scheduler,media,self.now_ms());
                             continue;

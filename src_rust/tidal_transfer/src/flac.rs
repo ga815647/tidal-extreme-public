@@ -251,7 +251,7 @@ impl Worker {
                 attempt.check()?;
                 self.open(
                     url,
-                    || attempt.admit(super::AdmissionPoint::Request),
+                    || attempt.admit(super::AdmissionPoint::Reopen),
                     None,
                     || {},
                 )

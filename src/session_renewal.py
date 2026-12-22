@@ -214,6 +214,17 @@ class Renewal:
                     self._revoked = True
             return not self._revoked
 
+    def accepts_resident(self, backend, audio):
+        """Only the login that verified both credentials can carry completed audio."""
+        grant = audio.grant
+        with self._lock:
+            return (backend is self._backend and self.authorized() and grant is not None
+                    and not grant.revoked.is_set() and grant.scope.credential in self._seen
+                    and self._scope.accepts_refresh(grant.scope)
+                    and audio.account_id == self._scope.account
+                    and audio.selection == (str(getattr(audio.track, "id", "")), self._scope.quality)
+                    and getattr(audio.track, "allow_streaming", None) is not False)
+
     def _check(self, current):
         if not self.authorized():
             raise RuntimeError("session authorization changed")

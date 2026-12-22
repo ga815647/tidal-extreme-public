@@ -552,6 +552,7 @@ class Recording:
     temporary_path: Path | None = None
     disk_identity: tuple[int, int] | None = None
     staging_lock_fd: int | None = None
+    session_proof: tuple | None = field(default=None, compare=False, repr=False)
 
     @property
     def uri(self):
@@ -618,6 +619,12 @@ class ResolvedAudio:
 
     def authorized(self, backend):
         return self.grant is None or (backend is not None and self.grant.scope == ResolutionScope.capture(backend))
+
+    def authorized_for_replay(self, backend, renewal):
+        # A peer comparison can revoke the shared grant without changing the
+        # login. Completed audio still outlives its transport URL.
+        return ((renewal is None or self.grant is None or not self.grant.revoked.is_set())
+                and self.authorized(backend))
 
     def guarded(self, backend, current):
         return lambda: current() and self.authorized(backend)
@@ -2033,17 +2040,41 @@ class MemoryCache:
         if (pcm.rate not in PREPARED_RATES or pcm.channels != 2 or pcm.frames <= 0
                 or pcm.sample_format not in PREPARED_SAMPLE_BYTES):
             return None
+        return MemoryCache._sealed_identity(recording, pcm.frames * pcm.frame_bytes)
+
+    @staticmethod
+    def _sealed_identity(recording, size=None):
         required = fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL
         try:
             extent = os.fstat(recording.fd)
-            if (S_ISREG(extent.st_mode) and extent.st_size == pcm.frames * pcm.frame_bytes
+            if (S_ISREG(extent.st_mode) and extent.st_size > 0 and (size is None or extent.st_size == size)
                     and fcntl.fcntl(recording.fd, fcntl.F_GET_SEALS) & required == required):
                 return extent.st_dev, extent.st_ino
         except OSError:
             pass
         return None
 
-    def select_cached_prepared(self, backend, track_id):
+    @staticmethod
+    def _renewed_recording(backend, audio, recording, identity, renewal):
+        proof = recording.session_proof if recording is not None else None
+        return (identity is not None and proof is not None and proof[0] is audio and proof[1] == identity
+                and renewal is not None and proof[2]() is renewal and renewal.accepts_resident(backend, audio))
+
+    def session_resident_locked(self, backend, audio, encoded, renewal):
+        if renewal is None:
+            return False
+        if encoded is not None:
+            if self.session_inputs.get(id(encoded)) is not encoded:
+                return False
+            recording, identity = encoded, self._sealed_identity(encoded)
+        elif audio.pcm is not None:
+            recording = self._resident_recording_locked(audio) or self.ready.get(audio.uri)
+            identity = self._verified_prepared_identity(audio, recording)
+        else:
+            return False
+        return self._renewed_recording(backend, audio, recording, identity, renewal)
+
+    def select_cached_prepared(self, backend, track_id, *, renewal=None):
         with self.state_lock:
             session = getattr(backend, 'session', None)
             account = self._authenticated_account(session, backend)
@@ -2051,9 +2082,10 @@ class MemoryCache:
                 return None
             selection = self._selection(backend, track_id)
             for audio, recording in ((self.active_audio, self.active), (self.previous_audio, self.previous)):
-                if audio and audio.selection == selection and audio.account_id == account and audio.authorized(backend):
+                if audio and audio.selection == selection and audio.account_id == account:
                     identity = self._verified_prepared_identity(audio, recording)
-                    if identity is not None:
+                    if identity is not None and (audio.authorized_for_replay(backend, renewal) or self._renewed_recording(
+                            backend, audio, recording, identity, renewal)):
                         return CachedPrepared(session, audio, recording, identity)
         return None
 
@@ -3504,7 +3536,7 @@ class MemoryCache:
         check_current(current)
         if notify := getattr(current, 'note_activity', None):
             notify('resolve')
-        hit = self.select_cached_prepared(backend, track_id)
+        hit = self.select_cached_prepared(backend, track_id, renewal=getattr(current, 'renewal', None))
         if hit:
             return hit.audio, None
         selection = self._selection(backend, track_id)
@@ -3556,6 +3588,8 @@ class MemoryCache:
                 check_current(guarded)
                 self._session_peak(source, encoded, current)
                 with self.state_lock:
+                    if (renewal := getattr(current, 'renewal', None)) is not None and not encoded.from_disk:
+                        encoded.session_proof = source, self._sealed_identity(encoded), ref(renewal)
                     self.session_inputs[id(encoded)] = encoded
             except BaseException:
                 encoded.close()
@@ -3615,13 +3649,29 @@ class MemoryCache:
             # writer in the same foreground slot.
             active = True
             try:
-                return self._session_decode(backend, source, encoded, lambda: active and current(), handoff)
+                audio = self._session_decode(backend, source, encoded, lambda: active and current(), handoff)
+                if (renewal := getattr(current, 'renewal', None)) is not None and not source.pcm:
+                    with self.state_lock:
+                        recording = self.ready.get(audio.uri)
+                        if recording:
+                            identity = self._verified_prepared_identity(audio, recording)
+                            recording.session_proof = audio, identity, ref(renewal)
+                return audio
             finally:
                 active = False
 
     def _session_decode(self, backend, source, encoded, current, handoff=None):
         """Take a registered input only after the disk window successfully opens."""
         original = source.guarded(backend, current)
+        renewal = getattr(self._session_worker.claim, 'renewal', None)
+        resident = (encoded is not None or source.pcm is not None) and not source.authorized_for_replay(backend, renewal)
+        if resident:
+            with self.state_lock:
+                if not self.session_resident_locked(backend, source, encoded, renewal):
+                    raise Cancelled('TIDAL resident input changed')
+            # The session guard still validates the current login. Never apply
+            # this exception to a deferred disk read or a transport offer.
+            original = current
         check_current(original)
         if source.disk_read:
             read = source.disk_read
@@ -3655,7 +3705,7 @@ class MemoryCache:
             else:
                 original.lookup_phase = 'selected'
                 source = self._session_offer(backend, source.selection, original)
-        guarded = source.guarded(backend, original)
+        guarded = original if resident else source.guarded(backend, original)
         with self.staging_lock:
             check_current(guarded)
             if source.pcm:
@@ -4767,11 +4817,12 @@ class MemoryCache:
             self.preparation = None
             return True
 
-    def load(self, player, uri, audio=None, *, prepared_request=None, backend=None):
+    def load(self, player, uri, audio=None, *, prepared_request=None, backend=None, renewal=None):
         generation = None
 
         def reject_stale_locked():
-            if audio is None or audio.authorized(backend):
+            if (audio is None or audio.authorized_for_replay(backend, renewal)
+                    or (audio.uri == uri and self.session_resident_locked(backend, audio, None, renewal))):
                 return False
             unused = self.ready.pop(uri, None) if audio.uri == uri else None
             if unused:

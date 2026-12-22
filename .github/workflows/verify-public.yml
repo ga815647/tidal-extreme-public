@@ -32,5 +32,6 @@ jobs:
           curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 \
             --output "$work/beta.tar" \
             https://github.com/ga815647/tidal-extreme-public/releases/download/v0.7.0-preview.1/extreme-0.7.0-preview.1-debian13-amd64.tar
+          git show HEAD:tools/native.Dockerfile | docker build --platform linux/amd64 -t extreme-native:1.93.1 -
           git show HEAD:tools/build_public.py > "$work/build.py"
           python3 -IB "$work/build.py" "$work/beta.tar" "$work/kit" | tee -a "$GITHUB_STEP_SUMMARY"

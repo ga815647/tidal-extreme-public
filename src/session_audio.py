@@ -19,9 +19,13 @@ class _Lease:
     encoded: object = None
     prepared: bool = False
     handoff: object = None
+    renewal: object = None
 
     def valid(self):
-        return self.audio.authorized(self.backend)
+        if self.audio.authorized_for_replay(self.backend, self.renewal):
+            return True
+        with self.cache.state_lock:
+            return self.cache.session_resident_locked(self.backend, self.audio, self.encoded, self.renewal)
 
     @property
     def rate(self):
@@ -78,6 +82,7 @@ class SessionAudio:
         def guard():
             return current() and self.authorized()
         guard.transfer = self.transfer
+        guard.renewal = self.renewal
         guard.selected = getattr(current, "selected", lambda: False)
         def note_title(title):
             if current.note_title(title) and current.selected() and self.title_changed:
@@ -98,15 +103,14 @@ class SessionAudio:
         if row.get("defer_input"):
             guard.defer_input = True
         audio, encoded = self.cache.session_source(self.backend, row["track_id"], guard)
-        return _Lease(self.cache, self.backend, audio, encoded)
+        return _Lease(self.cache, self.backend, audio, encoded, renewal=self.renewal)
 
     def prepare_decode(self, source):
         # An index hit is only a promise. The file can vanish before the
         # stopped window and require another fetch. PCM hits bind at load.
         if self.renewal and self.authorized() and not source.valid():
-            # A completed prefetch can outlive its bearer during a long pause.
-            # Drop the old input and let the selected worker acquire a fresh
-            # source. Never re-label an old media grant with a new credential.
+            # This input has no verified resident proof. The selected worker
+            # must acquire a fresh source before it can claim the output.
             return
         if self.claim_output and source.encoded is not None:
             self._prepare_output(source)
@@ -166,7 +170,7 @@ class SessionAudio:
                 guard.input_ready = input_ready
         ticket, source.handoff = source.handoff, None
         audio = self.cache.session_decode(self.backend, source.audio, source.encoded, guard, handoff=ticket)
-        return _Lease(self.cache, self.backend, audio, prepared=True)
+        return _Lease(self.cache, self.backend, audio, prepared=True, renewal=self.renewal)
 
     def _bind(self, binding):
         self._serial += 1
@@ -208,7 +212,7 @@ class SessionAudio:
             # stays armed through pause, seek and uncertain stop receipts.
             self.library_store.output_starting()
         try:
-            if self.cache.load(p, audio.uri, audio, backend=self.backend) is False:
+            if self.cache.load(p, audio.uri, audio, backend=self.backend, renewal=self.renewal) is False:
                 raise RuntimeError("prepared source no longer available")
         finally:
             self._bind(binding)

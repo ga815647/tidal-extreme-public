@@ -6,10 +6,11 @@
 
 [GitHub Actions](.github/workflows/verify-public.yml) 在推送到 `main` 或手動執行時核對封包，只公布紀錄與摘要。這項檢查不會上傳套件、建立 Release、安裝或啟動播放器。
 
-在 Linux x86-64 準備 Git、CPython 3.13 和 [Beta 1 的 Debian 安裝 tar](https://github.com/ga815647/tidal-extreme-public/releases/download/v0.7.0-preview.1/extreme-0.7.0-preview.1-debian13-amd64.tar)。將原檔放在公開 Git 目錄根層，保持未追蹤。從該目錄以一般帳號執行，下載後可全程離線。
+在 Linux x86-64 準備 Git、CPython 3.13、可由一般帳號執行的本機 Docker Engine 和 [Beta 1 的 Debian 安裝 tar](https://github.com/ga815647/tidal-extreme-public/releases/download/v0.7.0-preview.1/extreme-0.7.0-preview.1-debian13-amd64.tar)。將原檔放在公開 Git 目錄根層，保持未追蹤。從該目錄以一般帳號執行，首次建置映像需要網路。映像備妥後可離線執行後續步驟。
 
 ```sh
 set -eu
+git show HEAD:tools/native.Dockerfile | docker build --platform linux/amd64 -t extreme-native:1.93.1 -
 FILE=extreme-0.7.0-preview.1-debian13-amd64.tar
 work=$(mktemp -d)
 git show HEAD:tools/build_public.py > "$work/build.py"
@@ -18,14 +19,16 @@ python3 -IB "$work/build.py" "$FILE" "$work/kit"
 printf '%s\n' "$work/kit" "$work/kit/public"
 ```
 
-程式先驗證 Beta 1 整檔與內層兩包的 SHA-256，再核對兩版公開 Rust 檔案、建置腳本和原生元件摘要。播放器沿用已核對的音訊核心、FLAC worker 和 `PCM_ABI`。來源包採用 `git archive` 匯出的提交內容，含目前的文件與工具，僅補入 Beta 1 的 `vendor/`。主機套件另取同批核心、標頭與兩個已簽署模組，交由 [build.py](packaging/extreme/reference-host/build.py) 組裝及驗證。這條流程不重編原生元件、核心或驅動。
+程式核對 Beta 1 整檔、來源包與執行包的 SHA-256，再比對兩版的建置腳本、Cargo 設定和相依套件清單。程式從 Git 提交匯出來源，核對 `RELEASE.json` 和公開的 34 份 Rust 檔案，只從 Beta 1 來源包補入 `vendor/`。
+
+Docker 以目前帳號的 UID 和 GID 啟動無網路的暫用容器，唯讀掛載建置輸入，在容器的 `/tmp` 記憶體檔案系統編譯。請預留足夠記憶體。程式逐一核對新建的音訊核心、FLAC worker 和 `PCM_ABI`。主機套件另取 Beta 1 的核心、標頭與兩個已簽署模組，交由 [build.py](packaging/extreme/reference-host/build.py) 組裝及驗證。
 
 `kit/public/extreme-0.7.0-public.tar.gz` 必須符合下列兩項。來源包和主機套件的摘要會隨公開文件等內容改變。記錄輸出的公開 Git 提交與套件清單摘要。`RELEASE.json` 的 `source_revision` 保留送驗候選原始封裝時的提交，與本次公開 Git 提交分開記錄。
 
 | 檢查 | 預期值 |
 | --- | --- |
-| `player_revision` | `9f2d397f95ff5f587cf7ea02b2323e02cb7adac6` |
-| 播放器 SHA-256 | `46b86ba22f1a65fc517cab8cd6ce99627f32984d09d61dc318a858e08b57b53b` |
+| `player_revision` | `c0f6c4cdf307361b15fa08d3652a13975789646c` |
+| 播放器 SHA-256 | `92eb9ec4401007ec19e61c7eaa559927e93770e021c7c1395c87c9750f4a8eb1` |
 
 ### 重現 Beta 1 或重新編譯原生元件
 

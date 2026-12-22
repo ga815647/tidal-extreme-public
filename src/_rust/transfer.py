@@ -198,11 +198,7 @@ class RustTransfer:
             raise Cancelled("unverified expiry")
         if aac and not source.aac_once.acquire(blocking=False):
             raise Cancelled("AAC selection retired")
-        remaining = grant.deadline - time.monotonic()
-        if not single:
-            remaining = min(remaining, grant.expires - time.time())
-        ttl_ms = min(int(remaining * 1000), 600000)
-        if ttl_ms < 1:
+        if time.monotonic() >= grant.deadline:
             raise Cancelled("expired media")
         initial = b""
         if dash:
@@ -223,10 +219,6 @@ class RustTransfer:
         else:
             request = dict(kind="file", url=uri)
         maximum = FMP4_INIT_LIMIT if probe else 3 * 1024**3
-        request.update(single=single or probe or aac, limit=maximum, ttl_ms=ttl_ms)
-        data = json.dumps(request, separators=(",", ":")).encode("ascii")
-        if len(data) > 1024**2 or len(initial) > FMP4_INIT_LIMIT:
-            raise ValueError("oversize media descriptor")
 
         def admit(charge, occupied):
             if not 0 <= occupied <= charge:
@@ -239,13 +231,27 @@ class RustTransfer:
 
         # A non-empty part plus sink must fit even before the first GET.
         admit(2, 0)
+        # The local offer window fences each dispatch, including retries. Only
+        # the provider's actual expiry limits an already admitted receive.
+        ttl_ms = min(int((grant.deadline - time.monotonic()) * 1000), 600_000)
+        source_ttl_ms = None if single else int((grant.expires - time.time()) * 1000)
+        if source_ttl_ms is not None:
+            ttl_ms = min(ttl_ms, source_ttl_ms)
+        if ttl_ms < 1:
+            raise Cancelled("expired media")
+        request.update(single=single or probe or aac, limit=maximum, ttl_ms=ttl_ms,
+                       source_ttl_ms=source_ttl_ms, check_dispatch=True)
+        data = json.dumps(request, separators=(",", ":")).encode("ascii")
+        if len(data) > 1024**2 or len(initial) > FMP4_INIT_LIMIT:
+            raise ValueError("oversize media descriptor")
+
         count = uri.count if dash and not probe else 0
         previous = None
         errors = []
 
         def valid(*, denied=False):
             check_current(current)
-            if (time.monotonic() >= grant.deadline or not single and time.time() >= grant.expires
+            if (not single and time.time() >= grant.expires
                     or not denied and (grant.revoked.is_set() or dash and state.revoked)
                     or getattr(source.track, "allow_streaming", None) is False):
                 raise Cancelled("expired or revoked media")
@@ -258,7 +264,13 @@ class RustTransfer:
             try:
                 valid()
                 if charge:
-                    admit(charge, occupied)
+                    # Real reservations include both buffers and start at two
+                    # bytes. One marks a fresh dispatch on this descriptor.
+                    if charge == 1 and not occupied:
+                        if time.monotonic() >= grant.deadline:
+                            raise Cancelled("expired media offer")
+                    else:
+                        admit(charge, occupied)
                 point = done, count if dash else total
                 if progress and previous != point:
                     progress("download", *point)

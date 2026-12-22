@@ -116,6 +116,8 @@ pub enum Event {
 #[derive(Clone, Copy)]
 pub enum AdmissionPoint {
     Dispatch,
+    /// Fresh file GET within an existing attempt after a rejected range.
+    Reopen,
     Request,
     /// Reserved target versus payload already written into existing pages.
     Allocate {
@@ -130,6 +132,20 @@ pub struct Checkpoint<'a> {
     /// Already authenticated initialization from an equivalence lookup.
     /// Consumed on the first dispatch only. Resume always checks it afresh.
     pub initialization: Option<&'a [u8]>,
+    /// Provider deadline while receiving. None only for a one-shot source
+    /// with no explicit expiry. Dispatch and retries still need a live offer.
+    pub receive_expires: Option<Instant>,
+}
+
+fn receive_expiry(offer: Instant, checkpoint: Option<Checkpoint<'_>>) -> Option<Instant> {
+    checkpoint.map_or(Some(offer), |cp| cp.receive_expires)
+}
+
+async fn wait_for_expiry(at: Option<Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
+    }
 }
 
 struct Attempt<'a> {
@@ -143,6 +159,11 @@ struct Attempt<'a> {
 impl Attempt<'_> {
     fn admit(&self, point: AdmissionPoint) -> Result<(), Error> {
         self.check()?;
+        if matches!(point, AdmissionPoint::Dispatch | AdmissionPoint::Reopen)
+            && Instant::now() >= self.expires
+        {
+            return Err(Error::Expired);
+        }
         if self.checkpoint.is_some_and(|cp| !(cp.admit)(point)) {
             return Err(Error::Cancelled);
         }
@@ -152,7 +173,8 @@ impl Attempt<'_> {
     fn check(&self) -> Result<(), Error> {
         if self.cancel.is_cancelled() {
             Err(Error::Cancelled)
-        } else if Instant::now() >= self.expires {
+        } else if receive_expiry(self.expires, self.checkpoint).is_some_and(|at| Instant::now() >= at)
+        {
             Err(Error::Expired)
         } else {
             Ok(())
@@ -259,7 +281,7 @@ impl Worker {
         tokio::select! {
             biased;
             _ = cancel.cancelled() => Err(Error::Cancelled),
-            _ = tokio::time::sleep_until(expires) => Err(Error::Expired),
+            _ = wait_for_expiry(receive_expiry(expires, checkpoint)) => Err(Error::Expired),
             result = transfer => {
                 attempt.check()?;
                 result

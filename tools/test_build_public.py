@@ -1,4 +1,4 @@
-"""離線測試。只使用暫存目錄和合成資料。"""
+"""離線測試。使用公開來源、暫存目錄和合成資料。"""
 
 from hashlib import sha256
 import io
@@ -10,6 +10,7 @@ import sys
 import tarfile
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).with_name("build_public.py")
@@ -54,43 +55,60 @@ class PublicBuildTests(unittest.TestCase):
             self.assertTrue((path / "marker").exists())
 
 
-class NativeReuseTests(unittest.TestCase):
+class NativeBuildTests(unittest.TestCase):
     def setUp(self):
-        self.info = {
-            "rust_source_sha256": "same",
-            "native_build_script_sha256": sha256(b"build").hexdigest(),
-            "native_features": ["session"],
-            "native_audio_core_sha256": "core",
-            "native_flac_worker_sha256": "worker",
-            "pcm_abi_sha256": "abi",
-        }
-        self.current = {
-            "src_rust/lib.rs": b"source", "native-build.sh": b"build",
-            "src/main.py": b"new", "RELEASE.json": json.dumps(self.info).encode(),
-        }
+        root = SCRIPT.resolve().parents[1]
+        checksums = runpy.run_path(str(root / "rebuild.py"))["checksums"]
+        self.vendor_files = lambda source, beta: build["vendor_files"](source, beta, checksums)
+        paths = [root / "RELEASE.json", root / "native-build.sh",
+                 *(root / "src_rust").rglob("*")]
+        self.current = {p.relative_to(root).as_posix(): p.read_bytes().replace(b"\r\n", b"\n")
+                        for p in paths if p.is_file()}
+        self.info = json.loads(self.current["RELEASE.json"])
+        self.rust = "src_rust/tidal_transfer/src/lib.rs"
         self.beta = {
-            **self.current, "src/main.py": b"old", "README.md": b"old", "vendor/lib": b"crate",
-            "RELEASE.json": json.dumps({**self.info, "version": "beta"}).encode(),
+            **self.current, self.rust: b"old", "vendor/lib": b"crate",
+            "RELEASE.json": json.dumps({**self.info, "rust_source_sha256": "old",
+                                        "native_audio_core_sha256": "old"}).encode(),
         }
 
     def test_only_import_vendor_from_matching_source(self):
-        self.assertEqual(build["vendor_files"](self.current, self.beta), {"vendor/lib": b"crate"})
+        self.assertEqual(self.vendor_files(self.current, self.beta), {"vendor/lib": b"crate"})
 
     def test_reject_native_drift_even_with_unchanged_manifest(self):
-        for name in ("src_rust/lib.rs", "src_rust/extra.rs", "native-build.sh"):
+        for name in (self.rust, "src_rust/extra.rs", "native-build.sh"):
             with self.subTest(name=name), self.assertRaises(ValueError):
-                build["vendor_files"]({**self.current, name: b"changed"}, self.beta)
+                self.vendor_files({**self.current, name: b"changed"}, self.beta)
+        del self.current[self.rust]
+        with self.assertRaises(ValueError):
+            self.vendor_files(self.current, self.beta)
+
+    def test_reject_beta_build_drift(self):
+        for name in ("src_rust/rust_audio_core/build.rs", "src_rust/tidal_transfer/Cargo.lock",
+                     "native-build.sh"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.vendor_files(self.current, {**self.beta, name: b"changed"})
+
+    def test_failed_compilation_stops_packaging(self):
+        with TemporaryDirectory() as tmp, patch("subprocess.run") as run:
+            run.side_effect = subprocess.CalledProcessError(1, "docker")
+            with self.assertRaises(subprocess.CalledProcessError):
+                build["compile_native"](Path(tmp), self.current, uid=1000, gid=1000)
+            self.assertTrue(run.call_args.kwargs["check"])
+            command = run.call_args.args[0]
+            for flag in ("--network=none", "--read-only", "--user=1000:1000", "--pull=never"):
+                self.assertIn(flag, command)
 
     def test_reject_incomplete_offline_source(self):
         del self.beta["vendor/lib"]
         with self.assertRaises(ValueError):
-            build["vendor_files"](self.current, self.beta)
+            self.vendor_files(self.current, self.beta)
 
     def test_reject_mismatched_manifest(self):
         for key in self.info:
             changed = json.dumps({**self.info, key: "different"}).encode()
             with self.subTest(key=key), self.assertRaises(ValueError):
-                build["vendor_files"]({**self.current, "RELEASE.json": changed}, self.beta)
+                self.vendor_files({**self.current, "RELEASE.json": changed}, self.beta)
 
 
 if __name__ == "__main__":

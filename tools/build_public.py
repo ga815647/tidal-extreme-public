@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -15,8 +16,10 @@ BETA = "extreme-0.7.0-preview.1-public"
 BETA_SHA = "c95faceec3dc5a1c2e673b46f34141f8356550342c2f51c52e997ce683b93bf2"
 BETA_RUNTIME_SHA = "c2c1d97e81a34efe6446526677f7adb1db1a12594fb311cf44e5a2eabf8ca49e"
 BETA_SOURCE_SHA = "9b33cfdf6ed564008d96609d403149b4a61a8fe6c1b619c8f90a1fad71fda271"
-PLAYER = "9f2d397f95ff5f587cf7ea02b2323e02cb7adac6"
-RUNTIME_SHA = "46b86ba22f1a65fc517cab8cd6ce99627f32984d09d61dc318a858e08b57b53b"
+PLAYER = "c0f6c4cdf307361b15fa08d3652a13975789646c"
+RUNTIME_SHA = "92eb9ec4401007ec19e61c7eaa559927e93770e021c7c1395c87c9750f4a8eb1"
+MANIFEST_SHA = "a6f86dd8987abcfd556fd9b32fe697396f26d1b362dcefd413983c46753ab228"
+PUBLIC_RUST_SHA = "f003216a690463550359380491494fc5dc9ff19afa70adab653f3cdbad41a9b6"
 HOST_BUILD = "packaging/extreme/reference-host/build.py"
 
 
@@ -49,39 +52,64 @@ def beta_files(outer, name, pin, root, names, prefixes=()):
     return selected
 
 
-def vendor_files(source, beta):
+def vendor_files(source, beta, checksums):
     # 完整樹摘要包含未散布的測試，公開的 Rust 檔案另外逐一比對。
+    if hashlib.sha256(source["RELEASE.json"]).hexdigest() != MANIFEST_SHA:
+        raise ValueError("RELEASE.json SHA-256 不符")
     current = json.loads(source["RELEASE.json"])
     previous = json.loads(beta["RELEASE.json"])
-    keys = ("rust_source_sha256", "native_features", "native_build_script_sha256",
-            "native_audio_core_sha256", "native_flac_worker_sha256", "pcm_abi_sha256")
+    keys = ("native_features", "native_build_script_sha256",
+            "native_flac_worker_sha256", "pcm_abi_sha256")
     if any(current[k] != previous[k] for k in keys):
-        raise ValueError("原生元件版本與 Beta 1 不符")
+        raise ValueError("原生建置設定、FLAC worker 或 ABI 與 Beta 1 不符")
     if hashlib.sha256(source["native-build.sh"]).hexdigest() != current["native_build_script_sha256"]:
         raise ValueError("native-build.sh SHA-256 不符")
 
-    def rust(tree):
-        return {k: v for k, v in tree.items() if k.startswith("src_rust/")}
+    rust = {k: v for k, v in source.items() if k.startswith("src_rust/")}
+    if len(rust) != 34 or hashlib.sha256(checksums(rust)).hexdigest() != PUBLIC_RUST_SHA:
+        raise ValueError("公開 Rust 來源 SHA-256 不符")
 
-    if rust(source) != rust(beta) or source["native-build.sh"] != beta["native-build.sh"]:
-        raise ValueError("原生元件原始碼與 Beta 1 不符")
+    def dependencies(tree):
+        return {k: v for k, v in tree.items() if k.startswith("src_rust/")
+                and (not k.endswith(".rs") or k.endswith("/build.rs"))}
+
+    if dependencies(rust) != dependencies(beta) or source["native-build.sh"] != beta["native-build.sh"]:
+        raise ValueError("建置腳本或套件相依性與 Beta 1 不符")
     vendor = {name: data for name, data in beta.items() if name.startswith("vendor/")}
     if not vendor:
         raise ValueError("Beta 1 缺少 vendor/")
     return vendor
 
 
+def compile_native(work, source, *, uid, gid):
+    if uid == 0:
+        raise ValueError("請以一般帳號建置")
+    inputs = work.resolve() / "native-input"
+    native = work.resolve() / "native"
+    inputs.mkdir()
+    native.mkdir()
+    for name, data in source.items():
+        if name.startswith(("src_rust/", "vendor/")) or name == "native-build.sh":
+            path = inputs / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    subprocess.run([
+        "docker", "run", "--rm", "--pull=never", "--platform=linux/amd64",
+        "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+        f"--user={uid}:{gid}", "--tmpfs=/tmp:exec,nosuid,nodev,mode=1777",
+        "--mount", f"type=bind,src={inputs},dst=/input,readonly",
+        "--mount", f"type=bind,src={native},dst=/output",
+        "extreme-native:1.93.1",
+    ], check=True)
+    return native
+
+
 def build_public(outer, work, source, rebuild):
     old = beta_files(outer, BETA + "-source", BETA_SOURCE_SHA, BETA + "-source",
                      {"RELEASE.json", "native-build.sh"}, ("src_rust/", "vendor/"))
-    source.update(vendor_files(source, old))
-    native = work / "native"
-    native.mkdir()
-    names = {rebuild["CORE"], rebuild["WORKER"], "PCM_ABI"}
-    blobs = beta_files(outer, BETA, BETA_RUNTIME_SHA, "nuc-candidate-6c8fc61", names)
-    for name in names:
-        (native / Path(name).name).write_bytes(blobs[name])
-
+    source.update(vendor_files(source, old, rebuild["checksums"]))
+    beta_files(outer, BETA, BETA_RUNTIME_SHA, "nuc-candidate-6c8fc61", set())
+    native = compile_native(work, source, uid=os.getuid(), gid=os.getgid())
     info = json.loads(source["RELEASE.json"])
     files = rebuild["runtime_files"](source, rebuild["native_files"](native, info))
     if info.pop("player_revision") != PLAYER or rebuild["revision"](files, info) != PLAYER:

@@ -1,7 +1,7 @@
 {
   "edition": "public",
   "kernel_release": "7.3.4-nuc-rt-cpucross",
-  "native_audio_core_sha256": "29d194a54af8a9cd3c6bc14dc8faa124b482ea79c74ae87f9c435a3c4f0cdb93",
+  "native_audio_core_sha256": "7c16abebfcd5d0353b090c6e9fb3d91370125ccdea8f9a13f05f8be8864c792d",
   "native_build_script_sha256": "2806cc822cab8fc91adc8aaceee5b52577bf931f334680ce13e6d0980be569b9",
   "native_features": [
     "playback-session",
@@ -11,13 +11,13 @@
   "output": "source-pages",
   "pcm_abi_sha256": "53c11da76a077e0776da49f099bf827e04641f6a751fc69862cc9d857fc9990b",
   "platform": "debian-13-amd64",
-  "player_revision": "9f2d397f95ff5f587cf7ea02b2323e02cb7adac6",
+  "player_revision": "c0f6c4cdf307361b15fa08d3652a13975789646c",
   "reference_dac": "D90SE",
   "remote": "next",
   "runtime": "extreme-0.7.0-public.tar.gz",
-  "rust_source_sha256": "0d0550d689cbec3b66aa0d1815baf95cec7afb0939a082613be9ca2629ec553c",
+  "rust_source_sha256": "ea9588ff1c9c04468dbc05c122a70da317c9644845028a11864899308ba6e2ad",
   "session_host": true,
   "source": "extreme-0.7.0-public-source.tar.gz",
-  "source_revision": "33c66b55dcb158d3a98b33f4a855fe1e1a9e7ec4",
+  "source_revision": "c15722768f027ffd24f14b9a784ccbfafab11194",
   "version": "0.7.0"
 }

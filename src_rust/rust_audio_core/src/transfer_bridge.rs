@@ -223,7 +223,17 @@ fn fetch(
     if !(1..=600_000).contains(&ttl) {
         return Err(EXPIRED);
     }
-    let expires = Instant::now() + Duration::from_millis(ttl);
+    let now = Instant::now();
+    let admit_until = now + Duration::from_millis(ttl);
+    let receive_expires = match request.get("source_ttl_ms") {
+        // Legacy descriptors have one deadline for dispatch and receive.
+        None => Some(admit_until),
+        Some(Value::Null) if single => None,
+        Some(value) => {
+            let ms = value.as_u64().filter(|&ms| ms >= ttl).ok_or(INVALID)?;
+            Some(now.checked_add(Duration::from_millis(ms)).ok_or(INVALID)?)
+        }
+    };
     let limit = number("limit")?;
     if !(1..=3 * 1024 * 1024 * 1024).contains(&limit) {
         return Err(INVALID);
@@ -285,7 +295,7 @@ fn fetch(
     let job = Dispatch {
         start: *start,
         source,
-        expires,
+        expires: admit_until,
         cancel: &cancel,
         online,
         promote: Some(promoted),
@@ -333,11 +343,15 @@ fn fetch(
             }
         }
     };
+    // Only opted-in callers interpret 1 as an offer-clock check. No actual
+    // reservation can be less than two bytes (payload plus sink).
+    let dispatch = u64::from(request["check_dispatch"] == true);
     let admit = |point| match point {
         AdmissionPoint::Dispatch => {
             attempts.fetch_add(1, Relaxed);
-            check(0, 0)
+            check(dispatch, 0)
         }
+        AdmissionPoint::Reopen => check(dispatch, 0),
         AdmissionPoint::Request => check(0, 0),
         // Unknown-length reallocations can temporarily own old + new.
         AdmissionPoint::Allocate { reserved, occupied } => check(reserved * 2, occupied),
@@ -373,6 +387,7 @@ fn fetch(
                 Some(Checkpoint {
                     admit: &admit,
                     initialization,
+                    receive_expires,
                 }),
             );
             tokio::pin!(download);
@@ -399,19 +414,20 @@ fn fetch(
     if result.parts.len() != timeline.len() + 1 {
         return Err(INVALID);
     }
+    let authorized = |charge, occupied| {
+        receive_expires.is_none_or(|at| Instant::now() < at) && check(charge, occupied)
+    };
     if matches!(source, Source::Dash(_)) {
         // Part zero is the initialization, checked by the SDK adapter. A
         // successful HTTP response is not proof of a complete media segment.
         for (index, part) in result.parts[1..].iter().enumerate() {
-            if index % 32 == 0 && (Instant::now() >= expires || !check(0, 0)) {
+            if index % 32 == 0 && !authorized(0, 0) {
                 return Err(CANCELLED);
             }
             validate_fragment(part)?;
         }
     }
-    let (file, bytes) = publish(&result.parts, limit, |charge, occupied| {
-        Instant::now() < expires && check(charge, occupied)
-    })?;
+    let (file, bytes) = publish(&result.parts, limit, authorized)?;
     receipt.attempts = attempts.load(Relaxed);
     receipt.received_bytes = received.load(Relaxed);
     receipt.encoded_bytes = bytes;
