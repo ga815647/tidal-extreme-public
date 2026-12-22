@@ -1,3 +1,4 @@
+import {tr} from "./language.js?v=1";
 // A single account-bound membership read serves the player, menus and album pages.
 export function createFavorites({root,request,account,invalidate,library}) {
     let owner="", saved=null, reading=null, serial=0;
@@ -25,9 +26,9 @@ export function createFavorites({root,request,account,invalidate,library}) {
         el.disabled=!!reading || pending.has(type+id);
         if (selected===undefined) el.removeAttribute("aria-pressed");
         else el.setAttribute("aria-pressed",String(selected));
-        const noun=type==="track" ? "歌曲" : type==="artist" ? "歌手" : "專輯";
-        const label=selected!==undefined ? (selected ? "取消收藏" : "收藏")+noun :
-            saved ? noun+"收藏未核對" : "重新確認"+noun+"收藏";
+        const noun=type==="track" ? tr("歌曲", "Tracks") : type==="artist" ? tr("歌手", "Artists") : tr("專輯", "Albums");
+        const label=selected!==undefined ? (selected ? tr("取消收藏", "Remove from favorites") : tr("收藏", "Collection"))+noun :
+            saved ? noun+tr("收藏未核對", "Collection unchecked") : tr("重新確認", "Check again")+noun+tr("收藏", "Collection");
         el.setAttribute("aria-label",label);
         el.title=label;
         const text=el.querySelector("span");
@@ -49,7 +50,7 @@ export function createFavorites({root,request,account,invalidate,library}) {
                 complete:data.collection_complete===true || data.collection_complete==null && !library?.enabled(),
                 absent:new Set((data.known_absent || []).map(({type,id})=>type+id))};
         } catch {
-            if(reading===job) notice("暫時無法確認收藏，點愛心可重試");
+            if(reading===job) notice(tr("暫時無法確認收藏，點愛心可重試", "Cannot check favorites. Tap the heart to retry."));
         } finally {
             if(reading===job) { reading=null; paintAll(); }
         }
@@ -58,7 +59,7 @@ export function createFavorites({root,request,account,invalidate,library}) {
         const {favorite:type,id}=el.dataset, key=type+id;
         if(!owner || owner!==account() || !id || pending.has(key)) return;
         const selected=membership(type,id);
-        if(selected===undefined) return saved ? notice("尚未核對，請先進入「我的收藏」") : read();
+        if(selected===undefined) return saved ? notice(tr("尚未核對，請先進入「我的收藏」", "Open My collection to check first.")) : read();
         const revision=serial;
         const favorite=!selected;
         pending.add(key);
@@ -66,7 +67,7 @@ export function createFavorites({root,request,account,invalidate,library}) {
         try {
             if(library?.enabled()) {
                 await library.edit({type,id,favorite});
-                if(revision===serial) notice(favorite ? "已加入我的收藏" : "已取消收藏");
+                if(revision===serial) notice(favorite ? tr("已加入我的收藏", "Added to favorites") : tr("已取消收藏", "Removed from favorites"));
                 return;
             }
             const r=await request("/api/settings/tidal-favorite",{method:"POST",
@@ -78,9 +79,9 @@ export function createFavorites({root,request,account,invalidate,library}) {
                 data.id!==id || data.favorite!==favorite) throw Error();
             acknowledge({type,id,favorite});
             invalidate(type);
-            notice(favorite ? "已加入我的收藏" : "已取消收藏");
+            notice(favorite ? tr("已加入我的收藏", "Added to favorites") : tr("已取消收藏", "Removed from favorites"));
         } catch {
-            if(revision===serial) notice("未能確認收藏變更，請下次進入收藏時核對");
+            if(revision===serial) notice(tr("未能確認收藏變更，請下次進入收藏時核對", "Change unconfirmed. Check next time you open your collection."));
         } finally {
             if(revision===serial) { pending.delete(key); paintAll(); }
         }

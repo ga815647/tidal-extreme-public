@@ -1,8 +1,8 @@
 # TIDAL Extreme notices
 
-Extreme 0.7.0 (modified 2026-12-22) is a TIDAL-only candidate. Changes include
+Extreme 0.7.0-preview.2 (modified 2026-12-23) is a TIDAL-only prerelease. Changes include
 whole-track PCM preparation, Source Pages output, session and queue handling,
-a Traditional Chinese web remote, packaging and host compatibility checks.
+an English and Traditional Chinese web remote, packaging and host compatibility checks.
 The player is provided under GNU GPL version 3. See `LICENSE` for the full
 text, including the disclaimer of warranty.
 
@@ -18,6 +18,7 @@ Review current terms, naming and redistribution requirements before publication.
 TIDAL Extreme incorporates work from SROVA, which derives from hiresTI Music
 Player. Thanks to the developers and contributors of both projects.
 
+- SROVA: https://github.com/srova-music/player
 - Upstream project: hiresTI Music Player
 - Upstream repository: https://github.com/yelanxin/hiresTI
 - Upstream licence: GNU General Public License version 3

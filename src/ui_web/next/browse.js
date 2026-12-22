@@ -1,4 +1,5 @@
-import { numericId } from "./catalog.js?v=7";
+import {tr} from "./language.js?v=1";
+import { numericId } from "./catalog.js?v=8";
 
 function node(tag, style, text) {
     const el = document.createElement(tag);
@@ -53,17 +54,17 @@ function genreArtwork(items) {
     return unique;
 }
 
-const labels = {radio:"個人電台", genres:"探索曲風", search:"搜尋", artist:"歌手", album:"專輯", collection:"我的收藏",
-    playlist:"歌單", genre:"曲風", mix:"Mix", trackRadio:"歌曲電台", artistRadio:"歌手電台"};
-const filters = {all:"全部", playlist:"歌單", album:"專輯", track:"單曲"};
+const labels = {radio:tr("個人電台", "My radio"), genres:tr("探索曲風", "Explore genres"), search:tr("搜尋", "Search"), artist:tr("歌手", "Artists"), album:tr("專輯", "Albums"), collection:tr("我的收藏", "My collection"),
+    playlist:tr("歌單", "Playlists"), genre:tr("曲風", "Genres"), mix:"Mix", trackRadio:tr("歌曲電台", "Track radio"), artistRadio:tr("歌手電台", "Artist radio")};
+const filters = {all:tr("全部", "All"), playlist:tr("歌單", "Playlists"), album:tr("專輯", "Albums"), track:tr("單曲", "Singles")};
 const unavailable = item => item.playable === false || item.available === false || item.unavailable;
 
 const fold = value => (value || "").normalize("NFKD").toLowerCase()
     .replace(/(\p{Script=Latin})\p{M}+/gu,"$1").normalize("NFC").replace(/\s+/g," ").trim();
 const named = (item,query) => fold(item.title || item.name).includes(query);
 const credited = (item,query) => named(item,query) || fold(item.artist).includes(query);
-const collectionShelves = [["mysongs","歌曲","tracks"],["myalbums","專輯","albums"],
-    ["myartists",labels.artist,"artists"],["myplaylists","歌單","playlists"]];
+const collectionShelves = [["mysongs",tr("歌曲", "Tracks"),"tracks"],["myalbums",tr("專輯", "Albums"),"albums"],
+    ["myartists",labels.artist,"artists"],["myplaylists",tr("歌單", "Playlists"),"playlists"]];
 
 // The four arrays are already present in one RAM image. Only the active shelf
 // needs display rows. Its checked catalog items follow the snapshot's order.
@@ -111,7 +112,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
     const title = node("h2", "", route.library || ["album","artist"].includes(kind) ? labels[kind] :
         route.title || labels[kind]);
     const count = node("small");
-    if (detail) top.append(button("返回清單", () => navigate({kind:"back"}), "b-back", "‹"));
+    if (detail) top.append(button(tr("返回清單", "Back to list"), () => navigate({kind:"back"}), "b-back", "‹"));
     top.append(title, count);
     page.append(top);
     root.replaceChildren(page);
@@ -152,7 +153,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         const signal = controller.signal;
         const index = collection ? track.originalIndex : 0;
         const context = kind === "collection" ?
-            {type:"mysongs", id:"mysongs", title:"收藏歌曲"} : collection ?
+            {type:"mysongs", id:"mysongs", title:tr("收藏歌曲", "Favorite tracks")} : collection ?
             {type:kind, id:route.library && !/^[\w-]+$/.test(route.id) ? "playlist" : String(route.id),
                 title:collectionTitle || title.textContent} :
             {type:"track", id:String(track.id), title:track.title};
@@ -165,8 +166,8 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
                 index, context});
         } catch (error) {
             if (selection === request && current() && !signal.aborted) message(error?.code === "conflict" ?
-                "佇列已變更，請重新選擇。" : error?.code === "invalidQueue" ?
-                "曲目資料有誤，未變更播放佇列。" : "播放結果尚未確認，請查看現播。");
+                tr("佇列已變更，請重新選擇。", "The queue changed. Select again.") : error?.code === "invalidQueue" ?
+                tr("曲目資料有誤，未變更播放佇列。", "Invalid track data. Playback queue unchanged.") : tr("播放結果尚未確認，請查看現播。", "Check Now playing to confirm playback."));
         } finally {
             if (selection === request) markSelection(null);
         }
@@ -187,21 +188,21 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             let result;
             try {
                 await queueAction({kind,tracks,target,cursor,version},active);
-                result = kind === "append" ? "已加到佇列末尾" : "已排到下一首";
-                if (kind === "insertNext" && playback.get()?.repeat === "one") result += "\n單曲循環中";
+                result = kind === "append" ? tr("已加到佇列末尾", "Added to end of queue") : tr("已排到下一首", "Playing next");
+                if (kind === "insertNext" && playback.get()?.repeat === "one") result += tr("\n單曲循環中", "\nRepeat one is on");
             } catch (error) {
-                result = error.code === "emptyQueue" ? "請先選一首歌播放。" :
-                    error.code === "pendingQueue" ? "換曲中，請稍後重新選擇。" :
-                    error.code === "conflict" ? "佇列已變更，請重新選擇。" :
-                    error.code === "invalidQueue" ? "曲目資料有誤，未變更佇列。" :
-                    "結果尚未確認，請查看「接下來」。";
+                result = error.code === "emptyQueue" ? tr("請先選一首歌播放。", "Play a track first.") :
+                    error.code === "pendingQueue" ? tr("換曲中，請稍後重新選擇。", "Switching tracks. Select again in a moment.") :
+                    error.code === "conflict" ? tr("佇列已變更，請重新選擇。", "The queue changed. Select again.") :
+                    error.code === "invalidQueue" ? tr("曲目資料有誤，未變更佇列。", "Invalid track data. Queue unchanged.") :
+                    tr("結果尚未確認，請查看「接下來」。", "Check Up next to confirm.");
             }
             if (!active()) return;
             control.setAttribute("aria-busy","false");
             control.setAttribute("aria-label",result);
             control.textContent = result;
         }
-        for (const [kind,label] of [["insertNext","下一首播放"],["append","加到佇列末尾"]]) {
+        for (const [kind,label] of [["insertNext",tr("下一首播放", "Play next")],["append",tr("加到佇列末尾", "Add to end of queue")]]) {
             const control = button(label,()=>choose(kind,control));
             control.setAttribute("aria-live","polite");
             options.append(control);
@@ -227,13 +228,13 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
 
     function trackRow(track, collection, position) {
         const row = node("div", "b-row");
-        const name = track.title || "無標題";
+        const name = track.title || tr("無標題", "Untitled");
         const key = "track-" + track.originalIndex + "-" + track.id;
-        const start = remember(key, button("播放 " + name, e => play(track, collection, e.currentTarget), "b-link", ""));
+        const start = remember(key, button(tr("播放 ", "Play ") + name, e => play(track, collection, e.currentTarget), "b-link", ""));
         start.disabled = !track.playable;
         const copy = node("span", "b-copy");
-        const credit = track.playable ? track.artist || track.artists?.[0]?.name || track.sub_title : "無法播放";
-        const place = position && "第 " + position + " 首";
+        const credit = track.playable ? track.artist || track.artists?.[0]?.name || track.sub_title : tr("無法播放", "Unavailable");
+        const place = position && tr("第 ", "Track ") + position + tr(" 首", "");
         if (place) start.setAttribute("aria-description",place);
         copy.append(node("strong", "", name), node("small", "",[place,credit].filter(Boolean).join(" · ")));
         start.append(art(track.cover), copy);
@@ -247,13 +248,13 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         if (favorites?.enabled() && numericId(track.id)) menu.append(favorites.button("track",track.id));
         for (const [type,id,text] of [["artist",track.artist_id ?? track.artistId,track.artist],
             ["album",track.album_id ?? track.albumId,track.album]]) {
-            if (numericId(id)) menu.append(button("前往" + labels[type],
+            if (numericId(id)) menu.append(button(tr("前往" + labels[type], type === "artist" ? "Go to artist" : "Go to album"),
                 () => go({kind:type,id:String(id),title:text}, moreKey)));
         }
         radioLinks(menu, track, moreKey);
         if (menu.children.length || track.playable) {
             const slot = node("div", "b-menu");
-            const more = remember(moreKey, button("更多 " + name, () => {
+            const more = remember(moreKey, button(tr("更多 ", "More options for ") + name, () => {
                 const open = slot.children.length;
                 closeMenu?.();
                 if (open) return;
@@ -282,7 +283,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
     function link(item, type, genreImages) {
         const key = type + "-" + item.id;
         const title = item.name || item.label || item.title;
-        const name = title || (kind === "collection" ? "無標題" : labels[type]);
+        const name = title || (kind === "collection" ? tr("無標題", "Untitled") : labels[type]);
         const tile = type === "mix" || type === "genre";
         const playlist = kind === "collection" && type === "playlist";
         const el = remember(key, button(name, () => go({kind:type, id:String(item.id),
@@ -297,7 +298,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         }
         const copy = node("span", "b-copy");
         copy.append(node("strong", "", name));
-        const subtitle = el.disabled ? "無法播放" : playlist && item.hits ? item.hits+" 首符合" :
+        const subtitle = el.disabled ? tr("無法播放", "Unavailable") : playlist && item.hits ? item.hits+tr(" 首符合", item.hits === 1 ? " match" : " matches") :
             item.sub_title || item.artist || (kind === "search" && item.creator);
         if (playlist && item.hits) el.setAttribute("aria-description",subtitle);
         if (subtitle && !(kind === "collection" && type === "artist")) copy.append(node("small", "", subtitle));
@@ -310,7 +311,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
     }
 
     function collectionHeader() {
-        const label = "搜尋我的收藏";
+        const label = tr("搜尋我的收藏", "Search my collection");
         const lens = node("span","b-lens");
         lens.setAttribute("aria-hidden","true");
         if (!localSearch) {
@@ -342,13 +343,13 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         input.addEventListener("compositionstart",()=>{ composing = true; });
         input.addEventListener("compositionend",()=>{ composing = false; change(); });
         input.addEventListener("input",event=>{ if (!event.isComposing) change(); });
-        field.append(lens,input,button("清空搜尋",()=>{
+        field.append(lens,input,button(tr("清空搜尋", "Clear search"),()=>{
             composing = false;
             input.value = "";
             change();
             input.focus();
         },"",""));
-        top.replaceChildren(field,button("關閉收藏搜尋",()=>navigate({kind:"back"}),"b-cancel","取消"));
+        top.replaceChildren(field,button(tr("關閉收藏搜尋", "Close collection search"),()=>navigate({kind:"back"}),"b-cancel",tr("取消", "Cancel")));
         if (!localSearch.text && !route.focusKey) input.focus({preventScroll:true});
     }
 
@@ -356,7 +357,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         const group = node("div", "b-filters");
         group.classList.add("b-shelves");
         group.setAttribute("role", "group");
-        group.setAttribute("aria-label", "收藏類別");
+        group.setAttribute("aria-label", tr("收藏類別", "Collection categories"));
         const shelves = library?.enabled() ? collectionShelves : collectionShelves.filter(([id])=>id !== "myartists");
         const selected = () => shelves.findIndex(([id]) => id === route.shelf);
         if (selected() < 0) route.shelf = "mysongs";
@@ -388,14 +389,14 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
 
     function searchResults(data) {
         const {items,playlists} = data;
-        title.textContent = "搜尋結果";
-        if (!items.length && !playlists.length) return message("找不到歌曲或歌單，試試其他關鍵字。");
+        title.textContent = tr("搜尋結果", "Search results");
+        if (!items.length && !playlists.length) return message(tr("找不到歌曲或歌單，試試其他關鍵字。", "No tracks or playlists found. Try another search."));
         if (!items.length) route.filter = "playlist";
         else if (!playlists.length || !route.filter) route.filter = "track";
         const group = node("div","b-filters");
         group.setAttribute("role","group");
-        group.setAttribute("aria-label","搜尋類別");
-        for (const [type,label,size] of [["track","歌曲",items.length],["playlist","歌單",playlists.length]]) {
+        group.setAttribute("aria-label",tr("搜尋類別", "Search categories"));
+        for (const [type,label,size] of [["track",tr("歌曲", "Tracks"),items.length],["playlist",tr("歌單", "Playlists"),playlists.length]]) {
             const key = "filter-" + type;
             const control = remember(key, button(label, () => {
                 if (!current() || route.filter === type) return;
@@ -431,7 +432,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             options.append(control);
         }
         if (types.size) content.append(options);
-        else message("這個曲風暫無推薦，請返回重選。");
+        else message(tr("這個曲風暫無推薦，請返回重選。", "No recommendations for this genre. Try another."));
         for (const item of data.items) {
             const type = item.type.toLowerCase();
             if (route.filter !== "all" && type !== route.filter) continue;
@@ -441,7 +442,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         for (const s of data.sections || []) {
             if (route.filter !== "all" && !s.items.some(i => i?.type?.toLowerCase() === route.filter)) continue;
             const key = "section-" + s.more_id;
-            content.append(remember(key, button("更多 " + s.title, () => go({kind,id:route.id,
+            content.append(remember(key, button(tr("更多 ", "More options for ") + s.title, () => go({kind,id:route.id,
                 title:s.title,section:s.more_id,filter:route.filter},key))));
         }
     }
@@ -458,37 +459,37 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             if (!current() || scope.aborted || !event.currentTarget.isConnected || more.disabled) return;
             closeMenu();
             more.disabled = true;
-            removal = {text:owned ? "正在刪除歌單…" : "正在取消收藏…",busy:true};
+            removal = {text:owned ? tr("正在刪除歌單…", "Deleting playlist…") : tr("正在取消收藏…", "Removing from favorites…"),busy:true};
             message(removal.text,true);
             try {
                 await library.edit({type:"playlist",key,op,revision:snapshot.revision,...(owned && {confirm:true})});
             } catch (error) {
                 if (!current() || scope.aborted) return;
-                removal = {text:library.explain(error.message)+" 請重新進入收藏核對。"};
+                removal = {text:library.explain(error.message)+tr(" 請重新進入收藏核對。", " Reopen your collection to check.")};
                 message(removal.text);
             }
         }
         function confirmDelete() {
             // The installed player can run inside a frame without allow-modals.
-            const warning = node("p","","確定要從 TIDAL 刪除整份歌單「"+(name || "無標題")+"」嗎？");
+            const warning = node("p","",tr("確定要從 TIDAL 刪除整份歌單「", "Delete the entire playlist “")+(name || tr("無標題", "Untitled"))+tr("」嗎？", "” from TIDAL?"));
             warning.id = "playlist-delete-warning";
             const controls = node("div","b-actions");
-            const cancel = button("取消",closeMenu);
-            const confirm = button("確認刪除",submit);
+            const cancel = button(tr("取消", "Cancel"),closeMenu);
+            const confirm = button(tr("確認刪除", "Delete"),submit);
             for (const control of [cancel,confirm]) control.setAttribute("aria-describedby",warning.id);
             controls.append(cancel,confirm);
             slot.replaceChildren(warning,controls);
             cancel.focus();
         }
-        const more = button(labels[kind]+"選項",()=>{
+        const more = button(labels[kind]+tr("選項", "Options"),()=>{
             const open = slot.children.length;
             closeMenu?.();
             if (open) return;
             if (tracks) {
                 slot.append(queueOptions(tracks,more));
-                if (route.collectionSearch) slot.append(node("small","","整份歌單，共 "+tracks.length+" 首"));
+                if (route.collectionSearch) slot.append(node("small","",tr("整份歌單，共 ", "Entire playlist · ")+tracks.length+tr(" 首", tracks.length === 1 ? " track" : " tracks")));
             }
-            if (canRemove) slot.append(owned ? button("刪除歌單",confirmDelete) : button("取消收藏",submit));
+            if (canRemove) slot.append(owned ? button(tr("刪除歌單", "Delete playlist"),confirmDelete) : button(tr("取消收藏", "Remove from favorites"),submit));
             more.setAttribute("aria-expanded","true");
             closeMenu = ()=>{
                 slot.replaceChildren();
@@ -518,7 +519,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             collectionTitle ||= matching?.[kind];
             text.append(node("h3", "", collectionTitle || labels[kind]));
             if (!artist && numericId(data.artistId)) {
-                text.append(remember("artist", button(data.artist || "前往歌手", () =>
+                text.append(remember("artist", button(data.artist || tr("前往歌手", "Go to artist"), () =>
                     go({kind:"artist",id:String(data.artistId),title:data.artist},"artist"))));
             }
             const cover = artist ? library?.artistArtwork(owner,String(route.id)) : data.cover || items[0]?.cover;
@@ -535,7 +536,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             return false;
         });
         if (conflict) {
-            message("同一首歌的可播狀態不一致，暫時無法整批播放。");
+            message(tr("同一首歌的可播狀態不一致，暫時無法整批播放。", "Track availability is inconsistent. Group playback is unavailable."));
         }
         const start = !conflict && items.find(item => item.playable);
         const query = route.library && fold(route.collectionSearch?.text);
@@ -543,21 +544,21 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         // A refresh may remove the last song hit while the name still matches.
         const matches = found && (found.length || !named(data.playlist,query)) ? found : null;
         if (matches) {
-            count.textContent = matches.length+" 首符合";
-            actions.append(button("顯示全部",()=>{
+            count.textContent = matches.length+tr(" 首符合", item.hits === 1 ? " match" : " matches");
+            actions.append(button(tr("顯示全部", "Show all"),()=>{
                 delete route.collectionSearch;
                 route.scrollTop = 0;
                 render(data);
             }));
-        } else if (start) actions.append(button("播放全部", () => play(start,items), "b-play"));
+        } else if (start) actions.append(button(tr("播放全部", "Play all"), () => play(start,items), "b-play"));
         if (kind === "album" && favorites?.enabled()) actions.append(favorites.button("album",route.id));
         if (["album","playlist","mix"].includes(kind)) detailOptions(actions,data,start && items);
         if (artist && favorites?.enabled() && library?.enabled())
             actions.append(favorites.button("artist",route.id));
         if (artist) radioLinks(actions,{artistId:route.id,artist:collectionTitle});
         content.append(actions);
-        if (artist && items.length) content.append(node("h3","","熱門歌曲"));
-        if (!items.length) message("目前沒有歌曲。");
+        if (artist && items.length) content.append(node("h3","",tr("熱門歌曲", "Top tracks")));
+        if (!items.length) message(tr("目前沒有歌曲。", "No tracks yet."));
         (matches || items).forEach(track => trackRow(conflict ? {...track, playable:false} : track,
             items, matches && track.position));
     }
@@ -565,17 +566,17 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
     // The discography has its own lifetime within the page. Never rebuild
     // song controls or replace a playback notice when the albums settle.
     async function loadAlbums(signal) {
-        const notice = node("p","b-status","正在載入專輯…");
+        const notice = node("p","b-status",tr("正在載入專輯…", "Loading albums…"));
         notice.setAttribute("role","status");
         notice.setAttribute("aria-busy","true");
-        albums.replaceChildren(node("h3","","專輯"),notice);
+        albums.replaceChildren(node("h3","",tr("專輯", "Albums")),notice);
         albums.dataset.artistAlbums = "loading";
         const data = await catalog.read({kind:"artist",id:route.id,section:"albums"},signal).catch(()=>null);
         if (!current() || signal.aborted) return;
         notice.setAttribute("aria-busy","false");
         if (!data) {
-            notice.textContent = "無法載入專輯，請稍後再試。";
-            const retry = button("重試專輯",()=>{
+            notice.textContent = tr("無法載入專輯，請稍後再試。", "Could not load albums. Try again later.");
+            const retry = button(tr("重試專輯", "Retry albums"),()=>{
                 if (!current() || signal.aborted || retry.disabled) return;
                 retry.disabled = true;
                 loadAlbums(signal);
@@ -584,7 +585,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             albums.dataset.artistAlbums = "error";
             return;
         }
-        notice.textContent = data.items.length ? "" : "目前沒有專輯。";
+        notice.textContent = data.items.length ? "" : tr("目前沒有專輯。", "No albums yet.");
         data.items.forEach(album=>albums.append(link(album,"album")));
         albums.dataset.artistAlbums = data.items.length ? "ready" : "empty";
         if (albumReturn && albumReturn.focus === document.activeElement &&
@@ -614,9 +615,9 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         if (kind !== "radio" && !albums) targets.clear();
         message("");
         const {items,library:snapshot} = data;
-        if (route.library) title.textContent = collectionTitle = data.playlist.name || "無標題";
-        if (data.hidden) return message("目前未啟用個人電台。");
-        if (detail && kind !== "genre") count.textContent = items.length + " 首";
+        if (route.library) title.textContent = collectionTitle = data.playlist.name || tr("無標題", "Untitled");
+        if (data.hidden) return message(tr("目前未啟用個人電台。", "Personal radio is disabled."));
+        if (detail && kind !== "genre") count.textContent = items.length + tr(" 首", items.length === 1 ? " track" : " tracks");
         if (kind === "search") {
             searchResults(data);
         } else if (kind === "collection") {
@@ -628,21 +629,21 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             const artists = route.shelf === "myartists";
             const incomplete = snapshot?.collection_complete === false;
             shelfCounts.forEach((label,i)=>{ label.textContent = results && !incomplete ? results.counts[i] : ""; });
-            count.textContent = incomplete ? "數量未確認" :
-                items.length + (songs ? " 首" : albums ? " 張" : artists ? " 位" : " 份");
-            if (incomplete && !rows.length) message("尚未取得完整收藏，請下次進入時核對。");
-            else if (results && !rows.length) message("這個分類沒有符合的收藏。");
+            count.textContent = incomplete ? tr("數量未確認", "Count unknown") :
+                items.length + (songs ? tr(" 首", items.length === 1 ? " track" : " tracks") : albums ? tr(" 張", items.length === 1 ? " album" : " albums") : artists ? tr(" 位", items.length === 1 ? " artist" : " artists") : tr(" 份", items.length === 1 ? " playlist" : " playlists"));
+            if (incomplete && !rows.length) message(tr("尚未取得完整收藏，請下次進入時核對。", "Collection incomplete. Check again next time you open it."));
+            else if (results && !rows.length) message(tr("這個分類沒有符合的收藏。", "No matches in this category."));
             else if (songs) details({...data,items:rows});
-            else if (!rows.length) message(albums ? "還沒有收藏專輯。" : artists ? "還沒有收藏歌手。" : "還沒有歌單。");
+            else if (!rows.length) message(albums ? tr("還沒有收藏專輯。", "No favorite albums yet.") : artists ? tr("還沒有收藏歌手。", "No favorite artists yet.") : tr("還沒有歌單。", "No playlists yet."));
             else rows.forEach(item => content.append(link(item,albums ? "album" : artists ? "artist" : "playlist")));
         } else if (kind === "radio" || kind === "genres") {
             const genres = kind === "genres";
             const tiles = node("div", genres ? "b-genres" : "b-tiles");
             const images = genres ? genreArtwork(items) : null;
             items.forEach(item => tiles.append(link(item,genres ? "genre" : "mix",images)));
-            if (genres && items.length) count.textContent = items.length + " 種";
+            if (genres && items.length) count.textContent = items.length + tr(" 種", items.length === 1 ? " genre" : " genres");
             content.append(tiles);
-            if (!items.length) message(kind === "genres" ? "目前沒有曲風。" : "目前沒有個人 Mix。");
+            if (!items.length) message(kind === "genres" ? tr("目前沒有曲風。", "No genres available.") : tr("目前沒有個人 Mix。", "No personal mixes yet."));
             if (kind === "radio") updateSeeds(playback.get());
         } else if (kind === "genre") {
             title.textContent = data.title || route.title || labels.genre;
@@ -650,7 +651,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         } else details(data);
         if (snapshot && !snapshot.checking) {
             if (snapshot.mode === "sync" && snapshot.status !== "initial") {
-                if (snapshot.status === "daily_failed" || snapshot.refreshFailed) message("無法同步");
+                if (snapshot.status === "daily_failed" || snapshot.refreshFailed) message(tr("無法同步", "Unable to sync"));
             } else if (snapshot.reason) message(library.explain(snapshot.reason));
         }
         // The foreground check can redraw the same detail before or after
@@ -681,8 +682,8 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         if (!current()) return;
         controller = new AbortController();
         const {signal} = controller;
-        message(({radio:"正在載入個人 Mix…",search:"正在搜尋歌曲和歌單…",genres:"正在載入曲風…",artist:"正在載入歌曲…",
-            collection:"正在載入收藏…"})[kind] || "載入中…", true);
+        message(({radio:tr("正在載入個人 Mix…", "Loading personal mixes…"),search:tr("正在搜尋歌曲和歌單…", "Searching tracks and playlists…"),genres:tr("正在載入曲風…", "Loading genres…"),artist:tr("正在載入歌曲…", "Loading tracks…"),
+            collection:tr("正在載入收藏…", "Loading collection…")})[kind] || tr("載入中…", "Loading…"), true);
         let data;
         try {
             const request = catalog.read(route,signal);
@@ -711,18 +712,18 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             if (library?.enabled() && (kind === "collection" || route.library)) {
                 cancel();
                 if (route.library) title.textContent = labels[kind];
-                message(library.explain(error.message)+" 請確認設定，再重新進入收藏。");
+                message(library.explain(error.message)+tr(" 請確認設定，再重新進入收藏。", " Check Settings, then reopen your collection."));
                 return;
             }
             if (kind === "genre" && error?.status === 404) {
                 navigate({kind:"genres",refresh:true});
                 return;
             }
-            message(kind === "trackRadio" ? "這首歌的電台暫時無法使用。可返回試試歌手電台。" :
-                kind === "artistRadio" ? "這位歌手的電台暫時無法使用。可返回試試其他歌曲。" :
-                kind === "artist" ? "無法載入歌曲，請稍後再試。" :
-                "無法載入，請稍後再試。");
-            content.append(button("重試",load));
+            message(kind === "trackRadio" ? tr("這首歌的電台暫時無法使用。可返回試試歌手電台。", "Track radio is unavailable. Try artist radio instead.") :
+                kind === "artistRadio" ? tr("這位歌手的電台暫時無法使用。可返回試試其他歌曲。", "Artist radio is unavailable. Try a different track.") :
+                kind === "artist" ? tr("無法載入歌曲，請稍後再試。", "Could not load tracks. Try again later.") :
+                tr("無法載入，請稍後再試。", "Could not load. Try again later."));
+            content.append(button(tr("重試", "Retry"),load));
             return;
         }
         if (current() && !signal.aborted) {
@@ -741,7 +742,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         lens.setAttribute("aria-hidden","true");
         const input = node("input");
         input.type = "search";
-        input.placeholder = "搜尋歌曲或歌單";
+        input.placeholder = tr("搜尋歌曲或歌單", "Search tracks or playlists");
         input.setAttribute("aria-label",input.placeholder);
         input.value = route.query || "";
         let composing = false, sent;
@@ -776,7 +777,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         input.addEventListener("keydown", event => {
             if (event.key === "Enter" && !event.isComposing) submit();
         });
-        field.append(lens,input,button("清空搜尋", () => {
+        field.append(lens,input,button(tr("清空搜尋", "Clear search"), () => {
             composing = false;
             input.value = "";
             change();

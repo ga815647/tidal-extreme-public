@@ -1,3 +1,4 @@
+import {tr} from "./language.js?v=1";
 import {IntentError} from "./contract.js?v=7";
 
 const path = "/tidal/queue";
@@ -264,10 +265,10 @@ export function mountQueue(root, {queue, navigate, playback}) {
     page.className = "next-queue";
     const head = node("header"), back = node("button", "‹"), count = node("small");
     back.type = "button";
-    back.setAttribute("aria-label", "返回");
+    back.setAttribute("aria-label", tr("返回", "Back"));
     back.addEventListener("click", () => navigate({kind:"back"}));
-    head.append(back, node("h2", "接下來"), count);
-    const status = node("p", "正在讀取佇列…"), list = node("div");
+    head.append(back, node("h2", tr("接下來", "Up next")), count);
+    const status = node("p", tr("正在讀取佇列…", "Loading queue…")), list = node("div");
     status.setAttribute("role", "status");
     page.append(head, status, list);
     root.replaceChildren(page);
@@ -294,7 +295,7 @@ export function mountQueue(root, {queue, navigate, playback}) {
         wrap.className = "q-row";
         more.type = "button";
         more.dataset.queueMore = String(intent.index);
-        more.setAttribute("aria-label","更多，第 "+(intent.index+1)+" 首");
+        more.setAttribute("aria-label",tr("更多，第 ", "More options for track ")+(intent.index+1)+tr(" 首", ""));
         more.setAttribute("aria-expanded","false");
         more.addEventListener("click", () => {
             const open = more.getAttribute("aria-expanded") === "true";
@@ -313,18 +314,18 @@ export function mountQueue(root, {queue, navigate, playback}) {
                 more.focus({preventScroll:true});
                 try {
                     await queue.queueAction({...intent,kind});
-                    const result = kind === "moveNext" ? "已移到下一首" : "已移到佇列末尾";
+                    const result = kind === "moveNext" ? tr("已移到下一首", "Moved to play next") : tr("已移到佇列末尾", "Moved to end of queue");
                     const repeat = kind === "moveNext" && playback.get()?.repeat === "one";
-                    move.textContent = result+"\n"+(repeat ? "單曲循環中" : "（原第 "+(intent.index+1)+" 首）");
+                    move.textContent = result+"\n"+(repeat ? tr("單曲循環中", "Repeat one is on") : tr("（原第 ", "(previously track ")+(intent.index+1)+tr(" 首）", ")"));
                 } catch (error) {
-                    move.textContent = error.code === "pendingQueue" ? "換曲中，請稍後重新選擇。" :
-                        error.code === "conflict" ? "佇列已變更，請重新選擇。" :
-                        "移動結果尚未確認，請重新核對佇列。";
+                    move.textContent = error.code === "pendingQueue" ? tr("換曲中，請稍後重新選擇。", "Switching tracks. Select again in a moment.") :
+                        error.code === "conflict" ? tr("佇列已變更，請重新選擇。", "The queue changed. Select again.") :
+                        tr("移動結果尚未確認，請重新核對佇列。", "Move unconfirmed. Check the queue again.");
                 }
                 pressed.at = performance.now();
             }
             for (const kind of moves) {
-                const move = node("button",kind === "moveNext" ? "下一首播放" : "移到佇列末尾");
+                const move = node("button",kind === "moveNext" ? tr("下一首播放", "Play next") : tr("移到佇列末尾", "Move to end of queue"));
                 move.type = "button";
                 move.setAttribute("aria-live","polite");
                 move.addEventListener("click",event=>choose(kind,event));
@@ -350,8 +351,8 @@ export function mountQueue(root, {queue, navigate, playback}) {
         const focused = document.activeElement?.dataset;
         if (!data) {
             count.textContent = "";
-            status.textContent = "無法讀取佇列，請重新載入。";
-            const retry = node("button", "重新載入");
+            status.textContent = tr("無法讀取佇列，請重新載入。", "Could not read queue. Reload to try again.");
+            const retry = node("button", tr("重新載入", "Reload"));
             retry.type = "button";
             retry.addEventListener("click", refresh);
             list.replaceChildren(...(receipt ? [receipt.controls,retry] : [retry]));
@@ -361,10 +362,10 @@ export function mountQueue(root, {queue, navigate, playback}) {
         const live = playback?.get();
         const after = live?.target && live.queueVersion === version && live.queueIndex === cursor ?
             protectedThrough(live) : Infinity;
-        count.textContent = tracks.length + " 首";
-        status.textContent = tracks.length ? "" : "佇列還沒有歌曲。";
+        count.textContent = tracks.length + tr(" 首", tracks.length === 1 ? " track" : " tracks");
+        status.textContent = tracks.length ? "" : tr("佇列還沒有歌曲。", "Your queue is empty.");
         if (tracks.some(track => !playable(track))) {
-            status.textContent = "部分歌曲無法在此播放。";
+            status.textContent = tr("部分歌曲無法在此播放。", "Some tracks cannot play here.");
         }
         let restore;
         const rows = tracks.map((track, index) => {
@@ -386,9 +387,9 @@ export function mountQueue(root, {queue, navigate, playback}) {
                 art.replaceChildren(img);
             }
             const copy = node("span");
-            copy.append(node("strong", text(track?.title) || "無標題"), node("small", text(track?.artist)));
+            copy.append(node("strong", text(track?.title) || tr("無標題", "Untitled")), node("small", text(track?.artist)));
             row.append(node("small", String(index + 1)), art, copy);
-            if (index === cursor) row.append(node("small", "目前"));
+            if (index === cursor) row.append(node("small", tr("目前", "Current")));
             row.addEventListener("click", async event => {
                 if (closed || row.disabled) return;
                 // A shorter queue can clamp scrollTop and expose a different
@@ -401,7 +402,7 @@ export function mountQueue(root, {queue, navigate, playback}) {
                 try { await queue.queueAction({kind:"jump", index, cursor, version}); }
                 catch (error) {
                     if (!closed && token === action) status.textContent = error.code === "conflict" ?
-                        "佇列已變更，請重新選擇。" : "播放結果尚未確認，請查看現播。";
+                        tr("佇列已變更，請重新選擇。", "The queue changed. Select again.") : tr("播放結果尚未確認，請查看現播。", "Check Now playing to confirm playback.");
                 }
             });
             if (index <= after) return row;

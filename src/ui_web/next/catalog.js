@@ -1,3 +1,4 @@
+import {tr} from "./language.js?v=1";
 const value = option => typeof option === "function" ? option() : option;
 const pathId = id => typeof id === "string" ? /^[\w-]+$/.test(id) && id !== "0" : numericId(id);
 export const numericId = id => (typeof id === "string" || Number.isSafeInteger(id)) &&
@@ -166,7 +167,7 @@ function libraryRows(data,shelf,key) {
     const library = data;
     if (!key && shelf === "myplaylists") {
         return {library,items:list(collection.playlists).map(p=>({...p,id:p.key,
-            sub_title:Number.isSafeInteger(p.count) && p.count >= 0 ? p.count+" 首" : ""}))};
+            sub_title:Number.isSafeInteger(p.count) && p.count >= 0 ? p.count+tr(" 首", p.count === 1 ? " track" : " tracks") : ""}))};
     }
     const playlist = key && collection.playlists.find(p=>p.key === key);
     if (key && !playlist) throw Error("stale_revision");

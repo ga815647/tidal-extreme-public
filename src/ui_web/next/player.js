@@ -1,4 +1,5 @@
-import {createLyrics} from "./lyrics.js?v=3";
+import {tr} from "./language.js?v=1";
+import {createLyrics} from "./lyrics.js?v=4";
 
 const paths = {
     queue:"M3 5h18M3 11h12M3 17h7M16 15l5 3-5 3z",
@@ -9,17 +10,17 @@ const paths = {
     pause:"M5.5 4.5Q5.5 3 7 3h1.5Q10 3 10 4.5v15Q10 21 8.5 21H7q-1.5 0-1.5-1.5zm8.5 0Q14 3 15.5 3H17q1.5 0 1.5 1.5v15Q18.5 21 17 21h-1.5Q14 21 14 19.5Z",
     resume:"M6 4.9q0-2 1.8-1l11.6 7.05q1.7 1.05 0 2.1L7.8 20.1q-1.8 1-1.8-1z"
 };
-const labels = {queue:"接下來", shuffle:"隨機播放", repeat:"重複播放", prev:"上一首",
-    next:"下一首", pause:"暫停", resume:"繼續播放", now:"回到現播"};
-const phases = {playing:"現正播放", paused:"已暫停", preparing:"正在準備", idle:"尚未播放",
-    error:"播放失敗", confirming:"等待確認播放狀態"};
-const activities = {resolve:"取得音源中", download:"下載中", downloading:"下載中",
-    read:"讀取中", decode:"解碼中", decoding:"解碼中", waiting_for_stop:"等待切換", loading:"載入中"};
+const labels = {queue:tr("接下來", "Up next"), shuffle:tr("隨機播放", "Shuffle"), repeat:tr("重複播放", "Repeat"), prev:tr("上一首", "Previous"),
+    next:tr("下一首", "Next"), pause:tr("暫停", "Pause"), resume:tr("繼續播放", "Resume"), now:tr("回到現播", "Back to now playing")};
+const phases = {playing:tr("現正播放", "Now playing"), paused:tr("已暫停", "Paused"), preparing:tr("正在準備", "Preparing"), idle:tr("尚未播放", "Idle"),
+    error:tr("播放失敗", "Playback failed"), confirming:tr("等待確認播放狀態", "Checking playback status")};
+const activities = {resolve:tr("取得音源中", "Fetching source"), download:tr("下載中", "Downloading"), downloading:tr("下載中", "Downloading"),
+    read:tr("讀取中", "Reading"), decode:tr("解碼中", "Decoding"), decoding:tr("解碼中", "Decoding"), waiting_for_stop:tr("等待切換", "Waiting to switch"), loading:tr("載入中", "Loading")};
 
 function pendingStatus(s) {
     const {title,trackId,activity,stage,percent} = s.pending;
     const key = activity || stage;
-    let label = Object.hasOwn(activities,key) ? activities[key] : "準備中";
+    let label = Object.hasOwn(activities,key) ? activities[key] : tr("準備中", "Preparing");
     if ((key === "download" || key === "downloading") && Number.isInteger(percent)) {
         label += " " + percent + "%";
     }
@@ -36,30 +37,30 @@ function control(action) {
 
 const markup = `
 <div class="np-ambient" aria-hidden="true"></div>
-<section class="np-full" aria-label="現播">
+<section class="np-full" aria-label="${tr("現播", "Now playing")}">
     <div class="np-heading">
         <div class="np-status" role="status"></div>
         <button type="button" class="np-lyrics-toggle" aria-expanded="false" aria-controls="np-lyrics" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h11M4 15h16M4 20h8"/></svg>
-            <span>歌詞</span>
+            <span>${tr("歌詞", "Lyrics")}</span>
         </button>
-        <button type="button" class="np-expand" aria-label="放大歌詞" aria-haspopup="dialog" hidden>
+        <button type="button" class="np-expand" aria-label="${tr("放大歌詞", "Expand lyrics")}" aria-haspopup="dialog" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>
         </button>
     </div>
-    <button type="button" class="np-cover" aria-label="開啟專輯"><span>無封面</span></button>
-    <section id="np-lyrics" class="np-lyrics" aria-label="歌詞" tabindex="0" hidden></section>
+    <button type="button" class="np-cover" aria-label="${tr("開啟專輯", "Open album")}"><span>${tr("無封面", "No artwork")}</span></button>
+    <section id="np-lyrics" class="np-lyrics" aria-label="${tr("歌詞", "Lyrics")}" tabindex="0" hidden></section>
     <div class="np-line"><h1></h1>${control("queue")}</div>
     <div class="np-by"><button type="button" class="np-artist"></button>
         <button type="button" class="np-album"></button></div>
     <button type="button" class="np-format"><strong></strong><span></span></button>
-    <div class="np-seek" role="slider" tabindex="0" aria-label="播放位置" aria-valuemin="0">
+    <div class="np-seek" role="slider" tabindex="0" aria-label="${tr("播放位置", "Playback position")}" aria-valuemin="0">
         <div class="np-track"></div>
     </div>
     <div class="np-times"><time></time><span class="np-message" role="status"></span><time></time></div>
     <div class="np-deck">${["shuffle","prev","resume","next","repeat"].map(control).join("")}</div>
 </section>
-<section class="np-mini" aria-label="小播放器">
+<section class="np-mini" aria-label="${tr("小播放器", "Mini player")}">
     <button type="button" class="np-summary" data-control="now" aria-label="${labels.now}" aria-describedby="np-summary-text">
         <span class="np-thumb" aria-hidden="true">♪</span>
         <span id="np-summary-text"><b></b><small></small></span></button>
@@ -67,17 +68,17 @@ const markup = `
 </section>
 <dialog class="np-lyrics-modal" aria-labelledby="np-lyrics-label">
     <div class="np-lyrics-head">
-        <div><strong id="np-lyrics-label">歌詞</strong><small></small></div>
-        <button type="button" class="np-collapse" aria-label="縮小歌詞" autofocus>×</button>
+        <div><strong id="np-lyrics-label">${tr("歌詞", "Lyrics")}</strong><small></small></div>
+        <button type="button" class="np-collapse" aria-label="${tr("縮小歌詞", "Collapse lyrics")}" autofocus>×</button>
     </div>
-    <button type="button" class="np-follow" hidden>回到目前歌詞</button>
-    <div class="np-timing" role="group" aria-label="歌詞時間" hidden>
-        <button type="button" class="np-later" aria-label="歌詞延後 0.1 秒">延後</button>
+    <button type="button" class="np-follow" hidden>${tr("回到目前歌詞", "Jump to current line")}</button>
+    <div class="np-timing" role="group" aria-label="${tr("歌詞時間", "Lyrics timing")}" hidden>
+        <button type="button" class="np-later" aria-label="${tr("歌詞延後 0.1 秒", "Delay lyrics by 0.1 seconds")}">${tr("延後", "Later")}</button>
         <output aria-live="polite"></output>
-        <button type="button" class="np-earlier" aria-label="歌詞提前 0.1 秒">提前</button>
+        <button type="button" class="np-earlier" aria-label="${tr("歌詞提前 0.1 秒", "Advance lyrics by 0.1 seconds")}">${tr("提前", "Earlier")}</button>
     </div>
 </dialog>
-<div class="np-unsupported">部分播放操作暫不支援。</div>`;
+<div class="np-unsupported">${tr("部分播放操作暫不支援。", "Some playback controls are unavailable.")}</div>`;
 
 function time(value) {
     return Number.isFinite(value) ? Math.floor(value / 60) + ":" +
@@ -169,13 +170,13 @@ export function mountPlayer(root, {playback, navigate, request, account, favorit
             if (action === "repeat" || action === "shuffle") {
                 const result = await playback.toggleMode(action);
                 if (!result || request !== revision || result[action] !== playback.get()[action]) return;
-                if (action === "shuffle") message(result.shuffle ? "已開啟隨機播放" : "已關閉隨機播放");
-                else message({off:"已關閉重複播放", all:"全部重複", one:"單曲重複"}[result.repeat]);
+                if (action === "shuffle") message(result.shuffle ? tr("已開啟隨機播放", "Shuffle on") : tr("已關閉隨機播放", "Shuffle off"));
+                else message({off:tr("已關閉重複播放", "Repeat off"), all:tr("全部重複", "Repeat all"), one:tr("單曲重複", "Repeat one")}[result.repeat]);
             } else if (action === "seek") await playback.send({action,target:s.target,position});
             else await playback.send({action,target:s.target});
         } catch (error) {
             if (request === revision) message(error?.code === "conflict" ?
-                "播放已變更，請重新操作" : "尚未確認" + (labels[action] || "跳轉") + "結果");
+                tr("播放已變更，請重新操作", "Playback changed. Try again.") : tr("尚未確認", "Could not confirm ") + (labels[action] || tr("跳轉", "Seek")) + tr("結果", "."));
         } finally {
             if (request === revision) markSwitch(null);
             if (seeking?.request === request) {
@@ -248,12 +249,12 @@ export function mountPlayer(root, {playback, navigate, request, account, favorit
             const notice = globalThis.tidalSelectionNotice(s.failedSelection,s.lastSkip);
             if (notice) details.push(notice.replace(/#\d+\s*/g,""));
         }
-        const status = details.join(" · ") || (s.live ? "直播" : phases[s.phase]);
+        const status = details.join(" · ") || (s.live ? tr("直播", "Live") : phases[s.phase]);
         const indicator = find(".np-status");
         indicator.dataset.playing = String(s.phase === "playing");
         if (indicator.textContent !== status) indicator.textContent = status;
         const title = track.title || (s.pending?.trackId === s.trackId && s.pending?.title);
-        find("h1").textContent = find(".np-summary b").textContent = title || (s.pending ? "…" : "未提供曲名");
+        find("h1").textContent = find(".np-summary b").textContent = title || (s.pending ? "…" : tr("未提供曲名", "Track title unavailable"));
         const compactStatus = !s.live && (s.phase === "playing" || s.phase === "paused") ? "" : status;
         find(".np-summary small").textContent = details.length ? status : [track.artist, compactStatus].filter(Boolean).join(" · ");
         const tidal = s.source === "tidal" && !s.live;
@@ -267,7 +268,7 @@ export function mountPlayer(root, {playback, navigate, request, account, favorit
         }
         find(".np-format").disabled = !!s.live;
         const q = s.sourceQuality;
-        find(".np-format strong").textContent = q?.codec || "音源規格未知";
+        find(".np-format strong").textContent = q?.codec || tr("音源規格未知", "Unknown source format");
         find(".np-format span").textContent = [q?.bitDepth && q.bitDepth + " bit",
             q?.bitrateKbps && q.bitrateKbps + " kbps",
             q?.rate && q.rate / 1000 + " kHz"].filter(Boolean).join(" · ");
@@ -288,7 +289,7 @@ export function mountPlayer(root, {playback, navigate, request, account, favorit
                     s.repeat === "one" || s.repeat === "all"));
                 button.dataset.mode = s[key] ?? "";
                 button.setAttribute("aria-label", key === "repeat" && s.repeat === "one" ?
-                    "單曲重複" : key === "repeat" && s.repeat === "all" ? "全部重複" : labels[key]);
+                    tr("單曲重複", "Repeat one") : key === "repeat" && s.repeat === "all" ? tr("全部重複", "Repeat all") : labels[key]);
             }
         }
         const missingControl = !s.target || s.repeat == null || s.shuffle == null ||

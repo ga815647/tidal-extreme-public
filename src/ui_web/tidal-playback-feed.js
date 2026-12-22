@@ -25,14 +25,15 @@ function isTidalPlaybackFeedPreparing(status) {
 }
 
 function tidalSelectionNotice(failed, skipped) {
-    const reasons = {capacity:"音訊記憶體不足", download:"下載失敗", decode:"解碼失敗",
-        no_lossless:"此曲沒有可用的無損音源", source:"無法取得完整音源",
-        output:"輸出失敗", device_lost:"裝置已中斷"};
+    const tr = (zh, en) => globalThis.document?.documentElement.lang === "en" ? en : zh;
+    const reasons = {capacity:tr("音訊記憶體不足", "Insufficient audio memory"), download:tr("下載失敗", "Download failed"), decode:tr("解碼失敗", "Decoding failed"),
+        no_lossless:tr("此曲沒有可用的無損音源", "No lossless source for this track"), source:tr("無法取得完整音源", "Could not retrieve the complete track"),
+        output:tr("輸出失敗", "Output failed"), device_lost:tr("裝置已中斷", "Device disconnected")};
     function describe(row, suffix) {
         if (!row || !/^[1-9][0-9]{0,19}$/.test(row.trackId) || !Object.hasOwn(reasons, row.reason)) return "";
         return "#" + row.trackId + " " + reasons[row.reason] + suffix;
     }
-    return [describe(failed, ""), describe(skipped, "，已略過")].filter(Boolean).join(" · ");
+    return [describe(failed, ""), describe(skipped, tr("，已略過", ", skipped"))].filter(Boolean).join(" · ");
 }
 
 async function requestConditionalTidalTransport(fetchRequest, action, target, position, pendingTarget) {

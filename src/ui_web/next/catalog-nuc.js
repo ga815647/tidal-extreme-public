@@ -1,4 +1,4 @@
-import {validArtistRows} from "./catalog.js?v=7";
+import {validArtistRows} from "./catalog.js?v=8";
 
 // The NUC owns the TIDAL session. Consume its existing status and metadata only.
 const routes = {

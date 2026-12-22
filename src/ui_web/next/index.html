@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="Extreme">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="referrer" content="no-referrer">
-  <title>Extreme · 音樂遙控器</title>
+  <title>Extreme</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="64x64" href="./extreme-64.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./extreme-192.png">
@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="./player.css?v=8">
   <link rel="stylesheet" href="./browse.css?v=13">
   <link rel="stylesheet" href="./queue.css?v=4">
-  <link rel="stylesheet" href="./settings.css?v=11">
+  <link rel="stylesheet" href="./settings.css?v=12">
   <link rel="stylesheet" href="./base.css?v=8">
 </head>
 <body>
@@ -29,13 +29,22 @@
     <label><input type="checkbox"> 我了解必須用硬體調整音量，下次不再提醒</label>
     <button type="button" class="srovaVolumeSafetyButton" disabled>請先閱讀警示（10 秒）</button>
   </dialog>
-  <div id="remote" inert>正在載入播放器…</div>
-  <script src="../tidal-playback-feed.js?v=11"></script>
+  <div id="remote" inert>Extreme…</div>
+  <script src="../tidal-playback-feed.js?v=12"></script>
   <script src="../tidal-catalog.js?v=3"></script>
   <script type="module">
-    import {boot} from "./boot.js?v=54";
+    import {tr} from "./language.js?v=1";
+    import {boot} from "./boot.js?v=55";
     const root = document.querySelector("#remote");
     const warning = document.querySelector("#srovaVolumeSafetyModal");
+    document.title = tr("Extreme · 音樂遙控器", "Extreme · Music remote");
+    const [output, safety] = warning.querySelectorAll("p");
+    const label = warning.querySelector("label").lastChild;
+    const title = warning.querySelector("h2");
+    title.textContent = tr(title.textContent, "Check hardware volume before playback");
+    output.textContent = tr(output.textContent, "TIDAL Extreme takes exclusive control of the DAC at a fixed 100% digital volume. Phone, computer, browser and system volume controls may have no effect.");
+    safety.textContent = tr(safety.textContent, "Turn down the hardware volume on your DAC, amplifier or powered speakers first. If you have no hardware volume control before your headphones or speakers, do not play. You risk damaging your hearing or speakers.");
+    label.textContent = tr(label.textContent, " I understand I must use hardware volume control. Don’t remind me again.");
     const key = "srovaVolumeSafetyWarningDismissedV1";
     warning.addEventListener("cancel", event => event.preventDefault());
     function start() {
@@ -52,7 +61,7 @@
         const tick = () => {
           const seconds = Math.ceil((until - performance.now()) / 1000);
           button.disabled = seconds > 0;
-          button.textContent = seconds > 0 ? `請先閱讀警示（${seconds} 秒）` : "我了解";
+          button.textContent = seconds > 0 ? tr(`請先閱讀警示（${seconds} 秒）`, `Read the warning (${seconds} s)`) : tr("我了解", "I understand");
           if (!button.disabled) clearInterval(timer);
         };
         const timer = setInterval(tick,250);

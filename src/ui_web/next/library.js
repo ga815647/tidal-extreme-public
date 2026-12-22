@@ -1,31 +1,32 @@
+import {tr} from "./language.js?v=1";
 // Library state lives only for this host session. Navigation starts a refresh,
 // never a shelf read, a redraw, a player event or a favorite acknowledgement.
 import {configureLibrary} from "./library-edition.js?v=1";
 
 const endpoint = "/api/settings/tidal-library";
 const problems = {
-    account_changed:"帳號已變更，請重新開啟設定。",
-    stale_revision:"歌單已變更，請離開後再進入收藏。",
-    busy:"其他操作進行中，請稍後再試。",
-    missing_mapping:"無法確認歌單對應。", playlist_not_editable:"無法確認歌單擁有權或版本。",
-    library_choice_required:"請先到設定核對收藏。", login_required:"請先重新登入。",
-    unauthorized:"授權已失效，請使用原帳號重新登入。", market_changed:"帳號地區已變更。",
-    timeout:"連線逾時", unavailable:"TIDAL 已確認無法使用", missing_id:"缺少 ID",
-    invalid_id:"ID 格式錯誤", already_present:"歌單已經有這首歌曲。",
-    storage_unavailable:"本機儲存無法使用。", save_failed:"尚未成功儲存到本機。",
-    unresolved_playlist:"歌單有未解決的位置，請先核對。",
-    incomplete_page:"TIDAL 回覆缺頁，未確認完整收藏。", incomplete:"收藏資料不完整。",
-    read_failed:"無法讀取收藏。", revision_changed:"讀取期間收藏已變更。",
-    availability_unknown:"未確認是否可用。", availability_changed:"可用狀態已變更。",
-    unsupported_metadata:"歌單資料無法保存，請修正後再核對。",
-    unsupported_operation:"TIDAL 不支援這項變更。", unconfirmed:"未確認變更結果。",
-    request_failed:"未確認請求結果。",
-    invalid_request:"請確認輸入內容。", rate_limited:"TIDAL 限制請求次數，請稍後再試。"
+    account_changed:tr("帳號已變更，請重新開啟設定。", "Account changed. Reopen Settings."),
+    stale_revision:tr("歌單已變更，請離開後再進入收藏。", "Playlist changed. Reopen your collection."),
+    busy:tr("其他操作進行中，請稍後再試。", "Another operation is in progress. Try again later."),
+    missing_mapping:tr("無法確認歌單對應。", "Could not match the playlist."), playlist_not_editable:tr("無法確認歌單擁有權或版本。", "Could not verify playlist ownership or version."),
+    library_choice_required:tr("請先到設定核對收藏。", "Check your collection in Settings first."), login_required:tr("請先重新登入。", "Sign in again first."),
+    unauthorized:tr("授權已失效，請使用原帳號重新登入。", "Authorization expired. Sign back in with the original account."), market_changed:tr("帳號地區已變更。", "Account region changed."),
+    timeout:tr("連線逾時", "Connection timed out"), unavailable:tr("TIDAL 已確認無法使用", "Unavailable on TIDAL"), missing_id:tr("缺少 ID", "Missing ID"),
+    invalid_id:tr("ID 格式錯誤", "Invalid ID"), already_present:tr("歌單已經有這首歌曲。", "Already in this playlist."),
+    storage_unavailable:tr("本機儲存無法使用。", "Local storage unavailable."), save_failed:tr("尚未成功儲存到本機。", "Could not save locally."),
+    unresolved_playlist:tr("歌單有未解決的位置，請先核對。", "Check unresolved playlist positions first."),
+    incomplete_page:tr("TIDAL 回覆缺頁，未確認完整收藏。", "TIDAL returned incomplete results. Collection unverified."), incomplete:tr("收藏資料不完整。", "Incomplete collection data."),
+    read_failed:tr("無法讀取收藏。", "Could not read collection."), revision_changed:tr("讀取期間收藏已變更。", "Collection changed while loading."),
+    availability_unknown:tr("未確認是否可用。", "Availability unknown."), availability_changed:tr("可用狀態已變更。", "Availability changed."),
+    unsupported_metadata:tr("歌單資料無法保存，請修正後再核對。", "Could not save playlist data. Correct it and check again."),
+    unsupported_operation:tr("TIDAL 不支援這項變更。", "TIDAL does not support this change."), unconfirmed:tr("未確認變更結果。", "Change unconfirmed."),
+    request_failed:tr("未確認請求結果。", "Request unconfirmed."),
+    invalid_request:tr("請確認輸入內容。", "Check your input."), rate_limited:tr("TIDAL 限制請求次數，請稍後再試。", "TIDAL rate limit reached. Try again later.")
 };
-const explain = key => Object.hasOwn(problems,key) ? problems[key] : key || "未能確認結果。";
-const kinds = {track:"歌曲",album:"專輯",artist:"歌手",playlist:"歌單"};
+const explain = key => Object.hasOwn(problems,key) ? problems[key] : key || tr("未能確認結果。", "Result unconfirmed.");
+const kinds = {track:tr("歌曲", "Tracks"),album:tr("專輯", "Albums"),artist:tr("歌手", "Artists"),playlist:tr("歌單", "Playlists")};
 function issueText(issue) {
-    return [issue.playlist_key, issue.position && "第 "+issue.position+" 首",
+    return [issue.playlist_key, issue.position && tr("第 ", "Track ")+issue.position+tr(" 首", ""),
         kinds[issue.kind], issue.id && "#"+issue.id, explain(issue.reason)].filter(Boolean).join(" · ");
 }
 const same = (a,b) => a.account === b.account && a.owner === b.owner;

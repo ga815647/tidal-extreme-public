@@ -1,3 +1,4 @@
+import {tr} from "./language.js?v=1";
 // Only the visible Now Playing view reads lyrics. Project time from the same
 // playback snapshot as the seek bar, without another clock or status poll.
 export function createLyrics(panel, {request, account, playback, repaint}) {
@@ -19,8 +20,8 @@ export function createLyrics(panel, {request, account, playback, repaint}) {
         if (saved && Number.isInteger(+saved) && Math.abs(+saved)<=3000 && +saved%100===0) advance=+saved;
     } catch { /* Settings can still be adjusted when storage is disabled. */ }
     function showTiming() {
-        offset.value = advance ? (advance > 0 ? "提前 " : "延後 ") +
-            (Math.abs(advance)/1000).toFixed(1) + " 秒" : "原始時間";
+        offset.value = advance ? (advance > 0 ? tr("提前 ", "Earlier by ") : tr("延後 ", "Later by ")) +
+            (Math.abs(advance)/1000).toFixed(1) + tr(" 秒", " s") : tr("原始時間", "Original timing");
         earlier.disabled = advance >= 3000;
         later.disabled = advance <= -3000;
     }
@@ -94,7 +95,7 @@ export function createLyrics(panel, {request, account, playback, repaint}) {
         owner = null;
         view.hidden = true;
         cover.hidden = false;
-        label.textContent = "歌詞";
+        label.textContent = tr("歌詞", "Lyrics");
         button.setAttribute("aria-expanded","false");
     }
     function follow(position, playing) {
@@ -127,7 +128,7 @@ export function createLyrics(panel, {request, account, playback, repaint}) {
         if (retry) {
             const again = document.createElement("button");
             again.type = "button";
-            again.textContent = "重試";
+            again.textContent = tr("重試", "Retry");
             view.append(again);
         }
     }
@@ -135,7 +136,7 @@ export function createLyrics(panel, {request, account, playback, repaint}) {
         const controller = job = new AbortController();
         const {signal} = controller;
         view.setAttribute("aria-busy","true");
-        note("載入歌詞…");
+        note(tr("載入歌詞…", "Loading lyrics…"));
         try {
             const response = await request("/tidal/lyrics/" + id, {method:"GET",cache:"no-store",signal});
             if (signal.aborted || account() !== owner) return;
@@ -143,7 +144,7 @@ export function createLyrics(panel, {request, account, playback, repaint}) {
                 throw Error("Lyrics unavailable");
             const data = await response.json();
             if (signal.aborted || account() !== owner) return;
-            if (data.error === "no_lyrics") return note("此曲沒有歌詞");
+            if (data.error === "no_lyrics") return note(tr("此曲沒有歌詞", "No lyrics for this track"));
             if (data.synced === false && typeof data.text === "string" && data.text.trim()) {
                 const plain = document.createElement("div");
                 plain.textContent = data.text;
@@ -153,7 +154,7 @@ export function createLyrics(panel, {request, account, playback, repaint}) {
             if (data.synced !== true || !Array.isArray(data.lines)) throw Error("Invalid lyrics");
             const lines = data.lines.filter(line => Number.isFinite(line?.ms) && line.ms >= 0 &&
                 typeof line.text === "string" && line.text.trim()).sort((a,b) => a.ms - b.ms);
-            if (!lines.length) return note("此曲沒有歌詞");
+            if (!lines.length) return note(tr("此曲沒有歌詞", "No lyrics for this track"));
             const fragment = document.createDocumentFragment();
             for (const {text} of lines) {
                 const el = document.createElement("div");
@@ -165,7 +166,7 @@ export function createLyrics(panel, {request, account, playback, repaint}) {
             timing.hidden = false;
             repaint();
         } catch {
-            if (!signal.aborted && account() === owner) note("歌詞暫時無法載入",true);
+            if (!signal.aborted && account() === owner) note(tr("歌詞暫時無法載入", "Lyrics temporarily unavailable"),true);
         } finally {
             if (job === controller) view.removeAttribute("aria-busy");
         }
@@ -185,7 +186,7 @@ export function createLyrics(panel, {request, account, playback, repaint}) {
         clear();
         current = id;
         if (id) load(id);
-        else note("等待播放…");
+        else note(tr("等待播放…", "Waiting for playback…"));
     }
     function toggle() {
         if (!view.hidden) return close();
@@ -193,7 +194,7 @@ export function createLyrics(panel, {request, account, playback, repaint}) {
         view.hidden = false;
         expand.hidden = false;
         cover.hidden = true;
-        label.textContent = "封面";
+        label.textContent = tr("封面", "Cover art");
         button.setAttribute("aria-expanded","true");
         update(playback.get());
     }

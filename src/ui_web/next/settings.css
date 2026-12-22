@@ -51,7 +51,18 @@
     font-weight:650;
     white-space:nowrap;
 }
-.ns-boot[data-mode=l3_ready] { color:var(--accent) }
+.ns-language {
+    color-scheme:dark;
+    color:inherit;
+    background:#25262b;
+    border:1px solid #51525a;
+    border-radius:8px;
+    font:inherit;
+    font-size:16px;
+    padding:0 12px;
+    min-height:44px;
+}
+.ns-dialog .ns-row { overflow-wrap:anywhere }
 .ns-dialog .ns-boot-info p { margin:0 0 12px; white-space:pre-line }
 @media (max-width:799px) and (max-height:630px) {
     .ns-dock { top:calc(2px + env(safe-area-inset-top)) }

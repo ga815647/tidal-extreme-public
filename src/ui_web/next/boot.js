@@ -1,31 +1,32 @@
+import {tr} from "./language.js?v=1";
 import {request} from "./request.js?v=1";
-import {createFavorites} from "./favorites.js?v=5";
-import {createLibrary} from "./library.js?v=15";
+import {createFavorites} from "./favorites.js?v=6";
+import {createLibrary} from "./library.js?v=16";
 import {createPlayback} from "./playback.js?v=9";
-import {mountPlayer} from "./player.js?v=14";
-import {mountSettings} from "./settings.js?v=20";
-import {createCatalog} from "./catalog.js?v=7";
-import {createNucCatalog} from "./catalog-nuc.js?v=8";
-import {mountBrowse} from "./browse.js?v=29";
-import {createQueue,mountQueue} from "./queue.js?v=13";
+import {mountPlayer} from "./player.js?v=15";
+import {mountSettings} from "./settings.js?v=21";
+import {createCatalog} from "./catalog.js?v=8";
+import {createNucCatalog} from "./catalog-nuc.js?v=9";
+import {mountBrowse} from "./browse.js?v=30";
+import {createQueue,mountQueue} from "./queue.js?v=14";
 
 const shell = `
 <header class="bar">
   <div class="wordmark"><svg width="32" height="24" viewBox="0 0 36 26" aria-hidden="true">
     <path fill="currentColor" d="M7 2H36L31 7H4ZM4 10H30L25 15H1ZM2 18H24L19 23H0Z"/></svg>EXTREME</div>
-  <button type="button" class="library-required" hidden>核對收藏以播放</button>
+  <button type="button" class="library-required" hidden>${tr("核對收藏以播放", "Check library to play")}</button>
   <div class="settings"></div>
 </header>
 <div class="library-warning" role="status" hidden></div>
-<nav aria-label="探索音樂">
+<nav aria-label="${tr("探索音樂", "Explore music")}">
   <button data-nav="radio"><svg viewBox="0 0 24 24" aria-hidden="true">
     <circle cx="12" cy="12" r="2"/><path d="M8 7a7 7 0 0 0 0 10M16 7a7 7 0 0 1 0 10M5 4a11 11 0 0 0 0 16M19 4a11 11 0 0 1 0 16"/></svg>Radio</button>
   <button data-nav="search"><svg viewBox="0 0 24 24" aria-hidden="true">
-    <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜尋</button>
+    <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>${tr("搜尋", "Search")}</button>
   <button data-nav="genre"><svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>曲風</button>
-  <button data-nav="collection" aria-label="我的收藏"><svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M12 20.5 3.7 12a5.5 5.5 0 0 1 7.8-7.8l.5.5.5-.5a5.5 5.5 0 0 1 7.8 7.8Z"/></svg>收藏</button>
+    <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>${tr("曲風", "Genres")}</button>
+  <button data-nav="collection" aria-label="${tr("我的收藏", "My collection")}"><svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 20.5 3.7 12a5.5 5.5 0 0 1 7.8-7.8l.5.5.5-.5a5.5 5.5 0 0 1 7.8 7.8Z"/></svg>${tr("收藏", "Collection")}</button>
 </nav>
 <main tabindex="-1" hidden></main>
 <div class="player"></div>`;
@@ -244,7 +245,7 @@ export function boot(root, dependencies = {}) {
         main.focus({preventScroll:true});
         if (route.kind === "queue") {
             if (!queueTarget(playback.get())) {
-                main.innerHTML = '<p role="status">目前無法確認 TIDAL 佇列，請稍後重新開啟。</p>';
+                main.innerHTML = `<p role="status">${tr("目前無法確認 TIDAL 佇列，請稍後重新開啟。", "Could not verify the TIDAL queue. Reopen it later.")}</p>`;
                 return;
             }
             const queueAction = async intent => {
@@ -256,7 +257,7 @@ export function boot(root, dependencies = {}) {
             unmount = mountQueue(main,{queue:{...queue,queueAction},navigate,playback});
         } else if ((!source.provider || !account || account === "logged-out") &&
             !(library?.enabled() && (route.kind === "collection" || route.library))) {
-            main.innerHTML = '<p role="status">尚未確認 NUC 的 TIDAL 登入，請確認主機的帳號狀態。</p>';
+            main.innerHTML = `<p role="status">${tr("尚未確認 NUC 的 TIDAL 登入，請確認主機的帳號狀態。", "Check the TIDAL sign-in on the NUC.")}</p>`;
         } else {
             const queueAction = async (intent,active) => {
                 if (signal.aborted || changed()) return;
