@@ -21,6 +21,8 @@ jobs:
           architecture: x64
       - name: 測試封包檢查
         run: python3 -IB tools/test_build_public.py -v
+      - name: 用合成狀態測試試播判定
+        run: python3 -IB tools/test_verify_playback.py -v
       - name: 重建播放器並核對 Debian 主機套件
         shell: bash
         run: |
