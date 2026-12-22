@@ -31,7 +31,8 @@ printf '%s\n' "$work/kit" "$work/kit/public"
 
 This tree contains the player, drivers and host scripts. The Beta 1 tag
 predates this source import. Git omits the 221 crates in `vendor/` and the
-archive's `SHA256SUMS`. The original Beta 1 introduction is [README.beta.md](README.beta.md).
+archive's `SHA256SUMS`. Read the original Beta 1 introduction in
+`"$SRC/README.md"` after extraction.
 
 Download the Debian tar from [Beta 1](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.1).
 Run just the [verification and extraction block](INSTALL.md#下載和驗包)
