@@ -1,5 +1,7 @@
 # 從 TIDAL 到 USB DAC
 
+[English](ARCHITECTURE.en.md) · [繁體中文首頁](../README.zh-TW.md)
+
 想先了解為什麼要等整首歌備妥，請讀[播放設計](PLAYBACK-DESIGN.md)。這裡按實際資料流列出來源包中的程式入口。
 
 ## 選曲與控制

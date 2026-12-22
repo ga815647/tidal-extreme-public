@@ -1,0 +1,14 @@
+{
+  "host": {"kernel_match": true, "loaded_pair_match": true},
+  "devices": [{
+    "id": "dac-1",
+    "stream": "Playback:\n  Interface 1\n    Altset 1\n    Format: S32_LE\n    Channels: 2\n    Rates: 48000, 192000\n    Bits: 32\n    Altset 2\n    Format: S16_LE\n    Channels: 2\n    Rates: 44100\nCapture:\n  Interface 2\n    Altset 1\n    Format: S32_LE\n    Channels: 2\n    Rates: 44100\n",
+    "driver_target_match": true, "usb_path_match": true,
+    "permitted": true, "busy": false
+  }],
+  "requests": [
+    {"rate": 44100, "channels": 2, "pcm": "S32_LE", "source_bits": 24, "player_format_match": true},
+    {"rate": 48000, "channels": 2, "pcm": "S32_LE", "source_bits": 24, "player_format_match": true},
+    {"rate": 192000, "channels": 2, "pcm": "S32_LE", "source_bits": 24, "player_format_match": null}
+  ]
+}

@@ -1,6 +1,6 @@
 # Source Pages 與 xHCI 單槽傳輸
 
-[專案首頁](../README.md) · [系統架構](ARCHITECTURE.md) · [硬體條件](../INSTALL.md#先確認手邊的設備) · [核心與模組重建](../REBUILD.md#l3-module-sources)
+[專案首頁](../README.md) · [系統架構](ARCHITECTURE.md) · [硬體條件](../INSTALL.zh-TW.md#先確認手邊的設備) · [核心與模組重建](../REBUILD.md#l3-module-sources)
 
 本文限定 Beta 1 的 L3 路徑、`7.3.4-nuc-rt-cpucross` 與通過 `hs_profile` 的 USB High Speed 裝置。整首 PCM 在起播前備妥。控制器每個端點最多有一筆在途傳輸，OUT 每筆一包，IN 每筆接收 4 B 顯式速率回授。
 

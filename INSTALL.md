@@ -1,31 +1,26 @@
-# Extreme Beta 1 安裝指南
+# Beta 1 on a dedicated Debian 13 host
 
-這是給 **Debian 13 amd64 專用機**的試裝版。要先安裝 Debian，Extreme 才能在本機建立 RAM 開機環境。沒有可直接燒錄的 Extreme 映像。先保留原 Debian 當預設開機項目。
+[Home](README.md) · [繁體中文](INSTALL.zh-TW.md) · [Compatibility](docs/COMPATIBILITY.md) · [Report a result](CONTRIBUTING.md)
 
-本頁只適用於預發行版 `v0.7.0-preview.1`。安裝時一律用驗包後取得的 Beta 1 腳本、文件和鎖檔（17 個 wheel）。不可換用 Git 的 0.7.0 候選版檔案。單次試開後可按[試播與停止](README.md#試播與停止)核對結果。
+This guide covers **v0.7.0-preview.1** on physical amd64 hardware. There is no bootable Extreme image. Debian boots first, then the verified kit prepares a separate RAM boot option. The reference machine has played music. A fresh installation has only been assembled offline. Cold boot, persistence and rollback on a clean system remain unverified.
 
-## 先確認手邊的設備
+> [!WARNING]
+> **Exclusive USB DAC output, fixed at 100% digital volume.** Make sure you can control listening volume downstream before playback. Keep the current volume and mute settings during setup. The player retains its warning and ten-second countdown.
 
-- 已測播放的組合是 N4505 NUC、HS02、D90SE。這份從乾淨系統開始的安裝流程只做過離線組裝，還沒實測冷開、斷電後登入或回退。
-- 不限 CPU 型號。L3 驅動要求 Intel `8086:4ded` rev 01、`0000:00:14.0`、根埠 5 直連，及符合兩份描述元的 `152a:8750` rev 0188。其他硬體先做唯讀盤點。若不符，請停在這一步。不要為了試裝先清掉自己的電腦。
-- 有線網路、固定或保留租約的區網 IPv4。準備前至少 22 GiB 可用磁碟空間。RAM 需求隨已裝系統而變，工具另行檢查。限實體機，Secure Boot 開啟或狀態不明時會停止。
-- **獨占 USB DAC，數位音量固定 100%。** 試播前確認能用 DAC、前級或擴大機控制聆聽音量。不要調高音量或解除靜音來做安裝測試。
+## Before making changes
 
-## 自己先做的事
+1. [Inventory your hardware first](docs/COMPATIBILITY.md). Stop on a mismatch or missing evidence. The installer also stops if Secure Boot is enabled or its state is unknown. Do not erase a PC just to see whether the DAC is detected.
+2. Back up the host and confirm that you have local recovery access. Have a monitor, keyboard and rescue USB available. Keep the original Debian entry as the default.
+3. For a new dedicated host, use the [Debian 13 amd64 netinst installer](https://www.debian.org/distrib/netinst). [Verify the image](https://www.debian.org/CD/verify) before [writing the installer USB](https://www.debian.org/releases/trixie/amd64/ch04s03.en.html). Writing the image erases that USB drive. Check the destination disk model and capacity before installation.
+4. Use plain ext4 on an internal eMMC, SATA or NVMe drive. Keep `/boot` on the root filesystem. EFI may be separate. This kit does not support LVM, RAID, encrypted root or a separate boot partition. Install GRUB, SSH server and standard system utilities without a desktop.
+5. Remove the installer USB and boot Debian. Check local login, sudo, SSH public-key access and time synchronization. Use wired networking and a stable private IPv4 address. Allow at least 22 GiB free disk space before preparation. Memory requirements depend on the installed system.
 
-1. 備份資料，確認救援方式。從 [Debian](https://www.debian.org/distrib/netinst) 取得 Debian 13 amd64 netinst，[驗證映像](https://www.debian.org/CD/verify) 後製作[開機隨身碟](https://www.debian.org/releases/trixie/amd64/ch04s03.en.html)。寫入會清除隨身碟資料。
-2. 從 USB 開機，核對要安裝的內碟型號與容量。使用 eMMC、SATA 或 NVMe 上的普通 ext4 根分割區，`/boot` 和根目錄同分割區，EFI 可獨立。不要用 LVM、RAID、全碟加密或獨立 `/boot`。裝 GRUB、SSH server 和標準系統工具，略過桌面。
-3. 拔掉 USB，確認能回 Debian。保留螢幕、鍵盤與救援 USB。設定一般使用者的 sudo 和 SSH 公鑰登入，驗證區網登入及校時。不要貼出私鑰、密碼、帳號資料或完整日誌。
+<a id="下載和驗包"></a>
+## Verify and extract
 
-## 交給 Codex 的話
+Download **extreme-0.7.0-preview.1-debian13-amd64.tar** under [Beta 1 release assets](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.1). It includes the player, L3 sources, kernel, headers, modules, host tools and guides. The separate Linux source archive is for rebuilding. GitHub's automatic source archives do not contain the installation kit.
 
-> 只處理我指定的 Debian 專用機。請先核對發行檔案和摘要，讀完這份指南、套件內 reference-host/README.md 和 debian13.md。先唯讀列出 CPU 拓撲、USB 控制器、實際接孔、DAC、內碟、分割區、可用空間及原 Debian 回退方式。缺件或不相容就列出原因，不繞過檢查。安裝相依套件、寫入主機、重開及試播前分階段等我確認。先試開一次、確認能回 Debian，不直接設永久預設。不要改音量或靜音。
-
-## 下載和驗包
-
-在 [Beta 1](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.1) 的 Assets 下載下列 tar。GitHub 自動產生的 Source code 壓縮檔對應當時的標籤，不含安裝套件。播放器、播放器來源與 L3 來源都在安裝 tar 內，核心來源另附。
-
-在有 Python 3.13 的 Debian 13 以一般帳號執行，當前目錄需有下載檔。以下只核對檔案及解開內容。
+Run the following in a dedicated shell as an ordinary user on Debian 13 with Python 3.13. Start in the directory containing the download. This block checks and extracts files into temporary directories. It does not install the system. Stop if any check fails.
 
 ```sh
 set -eu
@@ -55,17 +50,45 @@ test "$(cat "$APP/REVISION")" = "$REV"
 printf '%s\n' "$KIT/$H/README.md" "$SRC/.agents/skills/tidal-extreme-tuning/references/debian13.md"
 ```
 
-## 從驗包到試開
+## Prepare a single trial boot
 
-1. 讀取上面印出的兩份文件。第一份控制主機安裝及回退。第二份第 1 至 2 節用於盤點，第 3 節的解包已在上面完成。清單中的 `boot_ready=false` 代表單獨播放器尚不能開機。上面的 `debian13.py --prepare` 只解包，**主機端的 `target.py --prepare` 會寫入系統**。
-2. 依第二份第 4 節和第一份的相依清單試算安裝，確認後才變更。需連線至 Debian 套件庫及 Python 套件來源，或自備已驗證的離線材料。依鎖檔產生 17 個 wheel，令 `WHEELS="$D/wheels"`，依第一份產生清單、記錄可信的 `WHEEL_PIN`。用受保護、只有管理員可寫的目錄存放已驗過的 kit 和 wheels，更新兩個路徑，在執行 sudo 之前再次驗證內容和摘要。
-3. 依第一份填入實際的 `ADMIN` 和 `LAN`。先執行不帶 `--prepare` 的 `target.py`。預設 CPU 0 播放、CPU 1 處理其他工作。四個實體核可試 `--audio-cpu 3 --work-cpus 0-2`，兩組不得共用實體核。
-4. 核對盤點結果和原機備份後，依第一份準備候選檔案，現場從 GRUB 單次試開。不要另裝第二份播放器。試開不會自動啟動播放器。依第一份核對 RAM 根、SSH、服務及磁碟，再依第二份第 7 節驗證播放、停止歸還和重開。回到原 Debian 確認能復原，再評估永久安裝。若中斷，先查清楚已建立的檔案和服務，勿直接重跑。
+Keep the shell variables above. Read the two files printed by the verification step. They describe the exact kit and contain the host commands. The bundled operational notes and web interface are in Traditional Chinese. **Use only the Beta 1 files from the verified kit.** The Git candidate uses different tools and dependencies.
 
-## 手機控制
+1. **Inventory.** The first file, `$KIT/$H/README.md`, covers host setup and rollback. In the second file, `debian13.md`, follow sections 1–2 for inventory. Section 3 was covered above. A standalone player marked `boot_ready=false` cannot boot by itself.
+2. **Dependencies.** Review the package simulation in section 4 against the host guide. Use trusted Debian and Python package sources or verified offline materials. Build all **17 wheels** from the bundled lock into a clean `WHEELS="$D/wheels"` directory. Generate the manifest as documented and save its trusted `WHEEL_PIN`. Before sudo, put the verified kit and wheels in protected directories writable only by the administrator. Update the absolute paths and recheck their contents and hashes.
+3. **Host checks.** Set `ADMIN` and `LAN` to the real administrator and the host's reserved private IPv4. Run the kit's `target.py` **without** `--prepare` first. Inspect the report, physical CPU topology and disk identity. The reference split uses CPU 0 for audio and CPU 1 for other work. Never share a physical core between the groups.
+4. **Write the candidate.** Only after verifying backups, the existing GRUB configuration and the recovery plan, use the matching host guide. Unlike the extraction command above, **target.py --prepare writes to the host**. Do not install a second player. If interrupted, inventory what already exists before doing anything further.
+5. **Boot once.** Follow the kit's one-time GRUB procedure at the machine. Preserve the Debian default and the original menu files. If a custom menu already exists, do not overwrite it. Verify the RAM root, kernel, loaded module pair, disk state, SSH and service configuration. The trial does not start playback automatically. Follow the bundled guide to start the service and use section 7 of the player notes for the test.
 
-手機連同一個區網，開啟 `http://主機的區網IPv4:8081/`，使用自己的 TIDAL 訂閱。Android Chrome 從播放器「設定 → 安裝 Extreme」進入[手機安裝頁](https://extreme-remote.ga815647.chatgpt.site/)。iPhone 在 Safari 開啟區網播放器，選「分享 → 加入主畫面」。裝到手機的是遙控器，播放由主機負責。只在可信區網使用，不要轉送 8081 到網際網路。
+## Check playback
 
-## 自行重建核心及 L3
+On a phone on the same trusted LAN, open `http://<host-LAN-IPv4>:8081/` and use your own TIDAL subscription. Do not forward this port to the internet. The phone controls the NUC. It does not receive the audio. Check the player version, DAC selection and L3 readiness.
 
-一般試裝可略過。先依核心來源的 README 編譯，保留原始樹和輸出目錄。在同一個 Bash 保留已匯出的 `KDIR`，執行 `export LOCALVERSION=-nuc-rt-cpucross`，再切到播放器來源根目錄依 `REBUILD.md` 的 L3 章節編譯。自己重建的檔案不會沿用發行簽章及摘要，不能直接替換已驗證的配對。
+As an ordinary user, work in the verified Beta 1 source directory (`$SRC` from extraction, or its verified equivalent after reboot). Restore your shell variables after reboot. Check the listening address and actual ALSA device.
+
+```sh
+ss -ltn
+tool=.agents/skills/tidal-extreme-tuning/scripts
+sh "$tool/pcm-snapshot.sh"
+```
+
+Identify the playback substream. It should start at `closed`. A missing, busy or unreadable device needs investigation. Select a known 16- or 24-bit stereo FLAC, wait for the correct track to start, then repeat the snapshot. Expect `RUNNING`, the correct owner, two channels, `S32_LE` and the original rate. The 32-bit container is separate from the source bit depth.
+
+Replace `hw:2,0` with the actual device. Set `LAN` to the verified host listener address. Omit `--host "$LAN"` for the default loopback listener. Keep the same track playing without seeking or restarting.
+
+```sh
+python3 -IB "$tool/playback-evidence.py" --host "$LAN" --device 'hw:2,0' --samples 3 --interval 2
+```
+
+Inspect the JSON even if the exit code is zero. Beta 1 can exit successfully on a stall. All three samples must show the same target and generation, FLAC, `actual=source-pages`, known completion, matching source/output rate and effective bit depth, and increasing completed frames. Both windows must report `device_checked=true` and `result=advancing`.
+
+The **Git candidate only** includes [verify_playback.py](tools/verify_playback.py). Run it from that checkout with the same host and device arguments. A PASS covers advancing frames. Neither tool proves audible output, one-packet depth or long-term stability.
+
+## Stop and return to Debian
+
+1. Wait for track selection to finish. Open Settings → Advanced audio storage (設定 → 進階音訊儲存), choose **停止播放以調整容量** (stop playback to adjust capacity) and confirm. Return to settings without saving changes. Pausing alone holds the resources.
+2. Repeat the PCM snapshot. The same substream must return to `closed` with hardware parameters released. A disappeared device is inconclusive. If still busy, consult the matching host guide. Do not force module removal.
+3. Select the original Debian entry locally. If access is lost, use the local GRUB menu or the rescue USB. Check the original disk, boot default and any pending one-time selection against your backup.
+4. Follow the **trial** withdrawal instructions in the kit if you only staged a trial. Verify the trial menu against the installed file before withdrawing it. The daily-default procedure is separate. Keep existing unrelated GRUB entries intact. Verify a cold boot back into Debian before considering cleanup of any newly installed files. Preserve private user data.
+
+[Rebuild notes](REBUILD.md) · [Compatibility reports](CONTRIBUTING.md)

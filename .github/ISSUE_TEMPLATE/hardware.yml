@@ -1,0 +1,48 @@
+name: Hardware compatibility (English)
+description: Report a USB path check, successful playback or a mismatch.
+title: "[Hardware] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A read-only check is enough. Do not install anything just to fill this form.
+        Use "untested" for unknowns. Keep raw logs and snapshots private.
+        Remove credentials, account and track details, URLs, hostnames, IPs, serial numbers and private paths.
+  - type: input
+    id: version
+    attributes:
+      label: Release or Git commit
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Host and USB path
+      description: CPU, RAM, OS, kernel, controller ID and revision, port, hubs or isolator, DAC model and VID/PID, revision and speed.
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Furthest step reached
+      options:
+        - Inventory only
+        - DAC visible to ALSA
+        - Preflight mismatch or insufficient evidence
+        - Preflight ready for a trial
+        - Attempted playback without verified frame progress
+        - Verified advancing frames on the same target
+    validations:
+      required: true
+  - type: textarea
+    id: observation
+    attributes:
+      label: What worked or failed?
+      description: Summarize the steps, preflight result and reason. If tested, include format, rate, observed output, stop and recovery separately.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Optional measurement summary
+      description: Loaded module pair, endpoint, frame deltas, time windows, XRUN count and observed queue depth. Do not paste raw logs.

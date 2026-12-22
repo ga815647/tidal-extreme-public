@@ -1,5 +1,7 @@
 # USB DAC 離線預檢
 
+[English hardware checklist](COMPATIBILITY.md)
+
 [主機安裝與調校 Skill](../.agents/skills/tidal-extreme-tuning/SKILL.md)的 `dac-check.py` 列出裝置，`tools/dac_preflight.py` 用去識別化的快照判斷指定格式是否符合參考 L3 的靜態條件。後者只讀指定的本機檔案，沒有採集、安裝、開啟 PCM、播放或上傳功能。它信任提供的證據，無法識別過期或虛假的旗標。主機、版本、核心、驅動、埠或 DAC 有變動就重新查證。
 
 ## 用合成資料重跑

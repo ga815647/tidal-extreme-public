@@ -38,7 +38,7 @@ archive's `SHA256SUMS`. Read the original Beta 1 introduction in
 `"$SRC/README.md"` after extraction.
 
 Download the Debian tar from [Beta 1](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.1).
-Run just the [verification and extraction block](INSTALL.md#下載和驗包)
+Run just the [verification and extraction block](INSTALL.md#verify-and-extract)
 on Debian 13. Keep that shell open. It sets `SRC` to a clean, verified source
 tree, including the original README, checksums and dependencies.
 
