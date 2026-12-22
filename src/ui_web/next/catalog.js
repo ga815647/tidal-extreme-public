@@ -3,6 +3,19 @@ const pathId = id => typeof id === "string" ? /^[\w-]+$/.test(id) && id !== "0" 
 export const numericId = id => (typeof id === "string" || Number.isSafeInteger(id)) &&
     /^[1-9]\d*$/.test(String(id));
 
+// Validate before the NUC cache as well as at the injected provider boundary.
+// A broken row must not become a cached empty discography or shift a song index.
+export function validArtistRows(rows, albums) {
+    return Array.isArray(rows) && rows.every(row => {
+        if (!numericId(row?.id) || Object.hasOwn(row,"error") || row.ok === false || row.complete === false ||
+            (Object.hasOwn(row,"source") && row.source !== "tidal")) return false;
+        const name = albums ? row.name ?? row.title : row.title ?? row.name;
+        if (albums) return typeof name === "string" && !!name.trim();
+        return typeof name === "string" || (name == null &&
+            (row.playable === false || row.available === false || row.unavailable === true));
+    });
+}
+
 // Legacy rows can omit source. Reject the entire response on a mismatch:
 // dropping a single foreign row would shift every subsequent queue index.
 function checkSource(item) {
@@ -128,12 +141,11 @@ export function createCatalog({provider, account, radioVisible, library}) {
             return {items, sections:more, title:data.section?.label || data.category.label};
         }
         if (kind === "artist" && numericId(id)) {
-            const path = "/tidal/artist/" + id;
-            const [songs, albums] = await Promise.all([
-                get("artist", path, 8000), get("artist", path + "/albums", 8000)
-            ]);
-            check();
-            return {items:tracks(songs), albums:list(albums).filter(a => numericId(a?.id))};
+            const albums = section === "albums";
+            const path = "/tidal/artist/" + id + (albums ? "/albums" : "");
+            const rows = await get("artist", path, albums ? 30000 : 8000);
+            if (!validArtistRows(rows,albums)) throw new Error("Invalid artist response");
+            return {items:albums ? rows : tracks(rows)};
         }
         if (!Object.hasOwn(collections, kind) ||
             !(kind === "playlist" || kind === "mix" ? pathId(id) : numericId(id)))

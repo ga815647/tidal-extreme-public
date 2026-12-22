@@ -11,13 +11,13 @@
   "output": "source-pages",
   "pcm_abi_sha256": "53c11da76a077e0776da49f099bf827e04641f6a751fc69862cc9d857fc9990b",
   "platform": "debian-13-amd64",
-  "player_revision": "c60d306ed1740ebbf5b13c54cd7e3c5f4268862f",
+  "player_revision": "9f2d397f95ff5f587cf7ea02b2323e02cb7adac6",
   "reference_dac": "D90SE",
   "remote": "next",
   "runtime": "extreme-0.7.0-public.tar.gz",
   "rust_source_sha256": "0d0550d689cbec3b66aa0d1815baf95cec7afb0939a082613be9ca2629ec553c",
   "session_host": true,
   "source": "extreme-0.7.0-public-source.tar.gz",
-  "source_revision": "e1ff49c1e28d1115547b5116cc0e20517e53b1c8",
+  "source_revision": "33c66b55dcb158d3a98b33f4a855fe1e1a9e7ec4",
   "version": "0.7.0"
 }

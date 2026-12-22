@@ -1,3 +1,5 @@
+import {validArtistRows} from "./catalog.js?v=7";
+
 // The NUC owns the TIDAL session. Consume its existing status and metadata only.
 const routes = {
     search:/^\/tidal\/search\?q=[^&#?]+&limit=30$/,
@@ -21,14 +23,15 @@ function validRows(rows) {
         (!Object.hasOwn(item,"source") || item.source==="tidal"));
 }
 
-function cacheable(feature,data) {
+function cacheable(feature,data,path) {
     if (!data || data.error || data.ok===false || data.complete===false ||
         (data.source && data.source!=="tidal")) return false;
     if(feature==="categories") return validRows(data.categories);
     if(feature==="category") return !!data.category && validRows(data.items);
     if(feature==="search") return validRows(data.tracks) &&
         (data.playlists===undefined || validRows(data.playlists));
-    if(feature==="home" || feature==="artist") return validRows(data);
+    if(feature==="artist") return validArtistRows(data,path.endsWith("/albums"));
+    if(feature==="home") return validRows(data);
     return validRows(Array.isArray(data) ? data : data.tracks);
 }
 
@@ -84,7 +87,7 @@ export function createNucCatalog({request, now=Date.now, onInvalid=()=>{}}) {
             const text=await response.text();
             check();
             const data=JSON.parse(text);
-            if(!cacheable(feature,data)) throw Error("Incomplete catalog");
+            if(!cacheable(feature,data,path)) throw Error("Incomplete catalog");
             // Older players do not tag every route. Never cache an untagged response.
             if(marker===account){
                 const ttl=feature==="search"?60000:feature==="home"?120000:300000;

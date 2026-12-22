@@ -24,8 +24,8 @@ printf '%s\n' "$work/kit" "$work/kit/public"
 
 | 檢查 | 預期值 |
 | --- | --- |
-| `player_revision` | `c60d306ed1740ebbf5b13c54cd7e3c5f4268862f` |
-| 播放器 SHA-256 | `10e9b7da73e1032d292374cdb66ce7683409cb359e7c77ffa9afd8d6820f41b4` |
+| `player_revision` | `9f2d397f95ff5f587cf7ea02b2323e02cb7adac6` |
+| 播放器 SHA-256 | `46b86ba22f1a65fc517cab8cd6ce99627f32984d09d61dc318a858e08b57b53b` |
 
 ### 重現 Beta 1 或重新編譯原生元件
 

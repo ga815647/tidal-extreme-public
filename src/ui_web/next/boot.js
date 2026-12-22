@@ -4,9 +4,9 @@ import {createLibrary} from "./library.js?v=15";
 import {createPlayback} from "./playback.js?v=9";
 import {mountPlayer} from "./player.js?v=14";
 import {mountSettings} from "./settings.js?v=20";
-import {createCatalog} from "./catalog.js?v=6";
-import {createNucCatalog} from "./catalog-nuc.js?v=7";
-import {mountBrowse} from "./browse.js?v=28";
+import {createCatalog} from "./catalog.js?v=7";
+import {createNucCatalog} from "./catalog-nuc.js?v=8";
+import {mountBrowse} from "./browse.js?v=29";
 import {createQueue,mountQueue} from "./queue.js?v=13";
 
 const shell = `

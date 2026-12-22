@@ -1831,7 +1831,7 @@ class TidalBackend:
             logger.warning("Failed to fetch albums for artist %s: %s", getattr(art, "id", "unknown"), e)
             return []
 
-    def get_artist_top_tracks(self, art, limit=20, offset=0):
+    def get_artist_top_tracks(self, art, limit=20, offset=0, *, raise_on_error=False):
         page_size = max(1, int(limit or 20))
         page_offset = max(0, int(offset or 0))
 
@@ -1843,13 +1843,22 @@ class TidalBackend:
                 a = self.session.artist(getattr(a, "id"))
             fetcher = getattr(a, "get_top_tracks", None)
             if not callable(fetcher):
+                if raise_on_error:
+                    raise RuntimeError("Artist top tracks unavailable")
                 return []
             res = fetcher(limit=page_size, offset=page_offset)
-            return list((res() if callable(res) else res) or [])
+            rows = res() if callable(res) else res
+            if raise_on_error:
+                if isinstance(rows, (dict, str, bytes)):
+                    raise ValueError("Invalid artist top tracks")
+                return list(rows)
+            return list(rows or [])
 
         try:
             return list(self._call_with_session_recovery(_fetch, context="artist top tracks") or [])
         except Exception as e:
+            if raise_on_error:
+                raise
             logger.warning(
                 "Failed to fetch top tracks for artist %s limit=%s offset=%s: %s",
                 getattr(art, "id", "unknown"),

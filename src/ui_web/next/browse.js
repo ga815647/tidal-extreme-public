@@ -1,4 +1,4 @@
-import { numericId } from "./catalog.js?v=6";
+import { numericId } from "./catalog.js?v=7";
 
 function node(tag, style, text) {
     const el = document.createElement(tag);
@@ -101,6 +101,8 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
     const page = node("div", "next-browse");
     const top = node("div", "b-head");
     const content = node("div");
+    const albums = kind === "artist" ? node("section") : null;
+    let albumReturn;
     const status = node("p", "b-status");
     status.setAttribute("role", "status");
     const targets = new Map();
@@ -558,10 +560,35 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         if (!items.length) message("目前沒有歌曲。");
         (matches || items).forEach(track => trackRow(conflict ? {...track, playable:false} : track,
             items, matches && track.position));
-        if (data.albums?.length) {
-            content.append(node("h3","","專輯"));
-            data.albums.forEach(album => content.append(link(album,"album")));
+    }
+
+    // The discography has its own lifetime within the page. Never rebuild
+    // song controls or replace a playback notice when the albums settle.
+    async function loadAlbums(signal) {
+        const notice = node("p","b-status","正在載入專輯…");
+        notice.setAttribute("role","status");
+        notice.setAttribute("aria-busy","true");
+        albums.replaceChildren(node("h3","","專輯"),notice);
+        albums.dataset.artistAlbums = "loading";
+        const data = await catalog.read({kind:"artist",id:route.id,section:"albums"},signal).catch(()=>null);
+        if (!current() || signal.aborted) return;
+        notice.setAttribute("aria-busy","false");
+        if (!data) {
+            notice.textContent = "無法載入專輯，請稍後再試。";
+            const retry = button("重試專輯",()=>{
+                if (!current() || signal.aborted || retry.disabled) return;
+                retry.disabled = true;
+                loadAlbums(signal);
+            });
+            albums.append(retry);
+            albums.dataset.artistAlbums = "error";
+            return;
         }
+        notice.textContent = data.items.length ? "" : "目前沒有專輯。";
+        data.items.forEach(album=>albums.append(link(album,"album")));
+        albums.dataset.artistAlbums = data.items.length ? "ready" : "empty";
+        if (albumReturn && albumReturn.focus === document.activeElement &&
+            albumReturn.scroll === root.scrollTop && targets.has(route.focusKey)) restore();
     }
 
     const seeds = node("div");
@@ -583,7 +610,8 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
     function render(data) {
         content.replaceChildren();
         closeMenu = null;
-        if (kind !== "radio") targets.clear();
+        // Albums can finish before the songs. Keep their navigation targets.
+        if (kind !== "radio" && !albums) targets.clear();
         message("");
         const {items,library:snapshot} = data;
         if (route.library) title.textContent = collectionTitle = data.playlist.name || "無標題";
@@ -629,6 +657,8 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         // an edit fails. Its replacement controls must retain the notice.
         if (removal) message(removal.text,removal.busy);
         restore();
+        if (albums && route.focusKey?.startsWith("album-") && !targets.has(route.focusKey))
+            albumReturn = {focus:document.activeElement,scroll:root.scrollTop};
     }
 
     function cancel() {
@@ -639,6 +669,8 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         clearTimeout(timer);
         controller?.abort();
         content.replaceChildren();
+        albums?.replaceChildren();
+        albumReturn = undefined;
         targets.clear();
         closeMenu = null;
         count.textContent = "";
@@ -649,11 +681,13 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         if (!current()) return;
         controller = new AbortController();
         const {signal} = controller;
-        message(({radio:"正在載入個人 Mix…",search:"正在搜尋歌曲和歌單…",genres:"正在載入曲風…",
+        message(({radio:"正在載入個人 Mix…",search:"正在搜尋歌曲和歌單…",genres:"正在載入曲風…",artist:"正在載入歌曲…",
             collection:"正在載入收藏…"})[kind] || "載入中…", true);
         let data;
         try {
-            data = await catalog.read(route,signal);
+            const request = catalog.read(route,signal);
+            if (albums) loadAlbums(signal);
+            data = await request;
             if (data.library?.checking && current() && !signal.aborted) {
                 render(data);
                 await library.settled();
@@ -686,6 +720,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             }
             message(kind === "trackRadio" ? "這首歌的電台暫時無法使用。可返回試試歌手電台。" :
                 kind === "artistRadio" ? "這位歌手的電台暫時無法使用。可返回試試其他歌曲。" :
+                kind === "artist" ? "無法載入歌曲，請稍後再試。" :
                 "無法載入，請稍後再試。");
             content.append(button("重試",load));
             return;
@@ -769,6 +804,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
     if (kind === "search") search();
     else load();
     page.append(seeds,status,content);
+    if (albums) page.append(albums);
     if (kind === "radio") {
         updateSeeds(playback.get());
         unsubscribe = playback.subscribe(snapshot => updateSeeds(snapshot));

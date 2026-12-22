@@ -106,41 +106,74 @@ def _discography(handler, main, artist_id):
     try:
         artist = backend.session.artist(artist_id)
         data = _artist_albums(main, backend, artist)
-        send_detail(handler, main, backend, identity, data, cache_key=cache_key)
     except Exception as e:
         main.logger.warning("Artist discography fetch failed: %s", e)
-        handler._send_json({"error": str(e)})
+        handler._send_json({"error": "artist_albums_unavailable"}, no_store=True, status=503)
+        return
+    send_detail(handler, main, backend, identity, data, cache_key=cache_key)
+
+
+def _check_artist_row(row):
+    # Projection drops SDK error fields. Reject them before caching a seemingly
+    # valid row, and accept only IDs the browser can represent exactly.
+    item_id = getattr(row, "id", None)
+    if not (
+        type(item_id) is int and 0 < item_id < 2**53
+        or isinstance(item_id, str) and re.fullmatch(r"[1-9][0-9]*", item_id)
+    ):
+        raise ValueError("Invalid artist item ID")
+    if (
+        hasattr(row, "error")
+        or getattr(row, "ok", True) is False
+        or getattr(row, "complete", True) is False
+        or getattr(row, "source", "tidal") != "tidal"
+    ):
+        raise ValueError("Invalid artist item")
+
+
+def _artist_releases(artist, *methods):
+    # Older SDKs may lack a section altogether. A failed lookup, unlike
+    # an unsupported section or a confirmed empty list, must stay retryable.
+    failure = None
+    empty = False
+    for method in methods:
+        try:
+            fetch = getattr(artist, method, None)
+            if not callable(fetch):
+                continue
+            rows = fetch()
+            if isinstance(rows, (dict, str, bytes)):
+                raise ValueError("Invalid artist releases")
+            releases = list(rows)
+            if not releases:
+                empty = True
+                continue
+            for row in releases:
+                _check_artist_row(row)
+                name = getattr(row, "name", None)
+                if not callable(name) and (not isinstance(name, str) or not name.strip()):
+                    raise ValueError("Invalid artist release")
+            return releases
+        except Exception as exc:
+            failure = exc
+    if empty:
+        return []
+    if failure is not None:
+        raise failure
+    return None
 
 
 def _artist_albums(main, backend, artist):
-    albums = []
-    # Try various tidalapi versions
-    for _attempt in (
-        lambda: list(artist.get_albums() or []),
-        lambda: list(artist.albums() or []),
-    ):
-        try:
-            _r = _attempt()
-            if _r:
-                albums = _r
-                break
-        except Exception:
-            pass
-    eps = []
-    for _attempt in (
-        lambda: list(artist.get_albums_ep_singles() or []),
-        lambda: list(artist.get_eps_and_singles() or []),
-    ):
-        try:
-            _r = _attempt()
-            if _r:
-                eps = _r
-                break
-        except Exception:
-            pass
+    albums = _artist_releases(artist, "get_albums", "albums")
+    eps = _artist_releases(artist, "get_albums_ep_singles", "get_eps_and_singles")
+    if eps is None:  # Some SDKs expose only the newer spelling, without the legacy alias.
+        eps = _artist_releases(artist, "get_ep_singles")
+    if albums is None and eps is None:
+        raise RuntimeError("Artist discography unavailable")
+    releases = (albums or []) + (eps or [])
     seen_ids = set()
     data = []
-    for a in albums + eps:
+    for a in releases:
         aid = getattr(a, "id", None)
         if not aid or str(aid) in seen_ids:
             continue
@@ -159,17 +192,20 @@ def _artist_albums(main, backend, artist):
                 album_type = str(at).upper().split(".")[-1]
         except Exception:
             pass
+        name = main._safe_str(a.name)
+        if not name.strip():
+            raise ValueError("Invalid artist release name")
         data.append(
             {
                 "id": aid,
-                "name": main._safe_str(getattr(a, "name", "")),
+                "name": name,
                 "image_url": main._safe_artwork(backend, a, 320),
                 "release_date": release_date,
                 "num_tracks": int(getattr(a, "num_tracks", 0) or 0),
                 "type": album_type,
             }
         )
-    return _best_editions(data, albums + eps)
+    return _best_editions(data, releases)
 
 
 def _best_editions(data, releases):
@@ -268,12 +304,15 @@ def _artist(handler, main, artist_id):
         return
     main.logger.info("Cache MISS: artist %s", artist_id)
     try:
-        tracks = backend.get_artist_top_tracks(artist_id, limit=10)
+        tracks = backend.get_artist_top_tracks(artist_id, limit=10, raise_on_error=True)
+        for track in tracks:
+            _check_artist_row(track)
         data = main._build_track_list(tracks, show_artist=True)
-        send_detail(handler, main, backend, identity, data, cache_key=cache_key)
     except Exception as e:
         main.logger.warning("Artist top tracks fetch failed: %s", e)
-        handler._send_json({"error": str(e)})
+        handler._send_json({"error": "artist_tracks_unavailable"}, no_store=True, status=503)
+        return
+    send_detail(handler, main, backend, identity, data, cache_key=cache_key)
 
 
 def _album(handler, main, album_id):
