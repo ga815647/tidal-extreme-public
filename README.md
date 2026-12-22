@@ -67,6 +67,7 @@ python3 -IB tools/verify_playback.py --host "$LAN" --device 'hw:2,0'
 | `stalled`、`completion_unknown` | 幀數停滯或缺少完成證據。核對播放狀態和實際 PCM。 |
 | `device_mismatch`、`target_changed`、`generation_changed` | 裝置不符或播放目標已變。重新核對當首和裝置。 |
 | `session_unconfirmed`、`selection_pending` | 待機或仍在選曲。前一首的進度不能證明新曲已起播。 |
+| `selection_error` | 選曲失敗，先查明原因。即使前一首的幀數仍在增加，也不能證明新曲已起播。 |
 | `flac_required`、`native_lossless_unconfirmed` | 核對實際取得的音源是否為 FLAC，以及聲道、取樣率和有效位深。 |
 | `sample_unavailable` | 查本機監聽位址、連接埠和存取權限。讀不到狀態就無法判定。 |
 
