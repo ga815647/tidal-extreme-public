@@ -1,10 +1,37 @@
-# Rebuild this Extreme release
+# Rebuild TIDAL Extreme
 
 ## Starting from Git
 
-This tree contains the player, drivers and host scripts. The release tag
+### 從目前提交重建 0.7.0 送驗候選
+
+[GitHub Actions](.github/workflows/verify-public.yml) 在推送到 `main` 或手動執行時核對封包，只公布紀錄與摘要。這項檢查不會上傳套件、建立 Release、安裝或啟動播放器。
+
+在 Linux x86-64 準備 Git、CPython 3.13 和 [Beta 1 的 Debian 安裝 tar](https://github.com/ga815647/tidal-extreme-public/releases/download/v0.7.0-preview.1/extreme-0.7.0-preview.1-debian13-amd64.tar)。將原檔放在公開 Git 目錄根層，保持未追蹤。從該目錄以一般帳號執行，下載後可全程離線。
+
+```sh
+set -eu
+FILE=extreme-0.7.0-preview.1-debian13-amd64.tar
+work=$(mktemp -d)
+git show HEAD:tools/build_public.py > "$work/build.py"
+python3 -IB "$work/build.py" "$FILE" "$work/kit"
+(cd "$work/kit" && sha256sum --strict --quiet -c SHA256SUMS)
+printf '%s\n' "$work/kit" "$work/kit/public"
+```
+
+程式先驗證 Beta 1 整檔與內層兩包的 SHA-256，再核對兩版公開 Rust 檔案、建置腳本和原生元件摘要。播放器沿用已核對的音訊核心、FLAC worker 和 `PCM_ABI`。來源包採用 `git archive` 匯出的提交內容，含目前的文件與工具，僅補入 Beta 1 的 `vendor/`。主機套件另取同批核心、標頭與兩個已簽署模組，交由 [build.py](packaging/extreme/reference-host/build.py) 組裝及驗證。這條流程不重編原生元件、核心或驅動。
+
+`kit/public/extreme-0.7.0-public.tar.gz` 必須符合下列兩項。來源包和主機套件的摘要會隨公開文件等內容改變。記錄輸出的公開 Git 提交與套件清單摘要。`RELEASE.json` 的 `source_revision` 保留送驗候選原始封裝時的提交，與本次公開 Git 提交分開記錄。
+
+| 檢查 | 預期值 |
+| --- | --- |
+| `player_revision` | `c60d306ed1740ebbf5b13c54cd7e3c5f4268862f` |
+| 播放器 SHA-256 | `10e9b7da73e1032d292374cdb66ce7683409cb359e7c77ffa9afd8d6820f41b4` |
+
+### 重現 Beta 1 或重新編譯原生元件
+
+This tree contains the player, drivers and host scripts. The Beta 1 tag
 predates this source import. Git omits the 221 crates in `vendor/` and the
-archive's `SHA256SUMS`. The original introduction is [README.beta.md](README.beta.md).
+archive's `SHA256SUMS`. The original Beta 1 introduction is [README.beta.md](README.beta.md).
 
 Download the Debian tar from [Beta 1](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.1).
 Run just the [verification and extraction block](INSTALL.md#下載和驗包)
@@ -23,7 +50,7 @@ tree, including the original README, checksums and dependencies.
 set -eu
 test -d "$SRC/vendor"
 scratch=$(mktemp -d)
-git archive HEAD -o "$scratch/source.tar"
+git -c core.autocrlf=false archive HEAD -o "$scratch/source.tar"
 mkdir "$scratch/source"
 tar -xf "$scratch/source.tar" -C "$scratch/source"
 cp -R "$SRC/vendor" "$scratch/source/"
@@ -84,7 +111,7 @@ own SHA256SUMS to verify the distributed files. The build script has its own
 `native_build_script_sha256` pin. The rebuild checks the audio core, FLAC
 worker and PCM ABI against their individual hashes.
 
-`source_revision` records the Git commit used to package this candidate. The
+`source_revision` records the original packaging commit. The
 `player_revision` in that manifest and the runtime's REVISION file identify a
 deployment. These 40 hex digits come from SHA-256 over sorted payload checksums
 and the edition manifest before adding the deployment ID. The runtime unpacks

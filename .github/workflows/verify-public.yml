@@ -1,0 +1,34 @@
+name: 驗證公開版封包
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: 測試封包檢查
+        run: python3 -IB tools/test_build_public.py -v
+      - name: 重建播放器並核對 Debian 主機套件
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work=$(mktemp -d "$RUNNER_TEMP/build.XXXXXXXX")
+          curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 \
+            --output "$work/beta.tar" \
+            https://github.com/ga815647/tidal-extreme-public/releases/download/v0.7.0-preview.1/extreme-0.7.0-preview.1-debian13-amd64.tar
+          git show HEAD:tools/build_public.py > "$work/build.py"
+          python3 -IB "$work/build.py" "$work/beta.tar" "$work/kit" | tee -a "$GITHUB_STEP_SUMMARY"
