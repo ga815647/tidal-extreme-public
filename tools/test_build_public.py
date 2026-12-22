@@ -1,11 +1,13 @@
 """離線測試。只使用暫存目錄和合成資料。"""
 
 from hashlib import sha256
+import io
 import json
 from pathlib import Path
 import runpy
 import subprocess
 import sys
+import tarfile
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -15,6 +17,18 @@ build = runpy.run_path(str(SCRIPT))
 
 
 class PublicBuildTests(unittest.TestCase):
+    def test_check_nested_beta_hash_before_opening_tar(self):
+        blob = b"not a gzip archive"
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode="w") as outer:
+            entry = tarfile.TarInfo("kit/public/example.tar.gz")
+            entry.size = len(blob)
+            outer.addfile(entry, io.BytesIO(blob))
+        stream.seek(0)
+        with tarfile.open(fileobj=stream) as outer:
+            with self.assertRaisesRegex(ValueError, "example SHA-256"):
+                build["beta_files"](outer, "example", "0" * 64, "root", set())
+
     def test_check_beta_hash_before_opening_tar(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp)
