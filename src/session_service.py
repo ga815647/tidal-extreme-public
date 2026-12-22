@@ -20,7 +20,7 @@ _READ = frozenset("""
 /api/playback/events /api/audio/output /api/audio/devices
 /api/version /api/update-status /api/network /api/online-state /api/system/usb-urb
 /api/settings/tidal-storage /api/settings/tidal-warp /api/settings/provider-radio
-/api/settings/playlist-maintenance /api/settings/automix /api/spotify/status /cache/stats
+/api/settings/playlist-maintenance /cache/stats
 /tidal/status /tidal/myplaylists /tidal/myalbums /tidal/mysongs /tidal/home /tidal/hires
 /tidal/featured /tidal/search /tidal/favorites/ids /tidal/explore/categories
 /tidal/explore/category /tidal/explore/playlists /tidal/now-playing-album /now-playing-albums

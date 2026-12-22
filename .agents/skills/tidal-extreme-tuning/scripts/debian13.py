@@ -1,4 +1,4 @@
-"""離線核對 public 預覽版。選用 --prepare 解到全新目錄，不安裝服務或修改開機。"""
+"""離線核對 public 送驗候選。選用 --prepare 解到全新目錄，不安裝服務或修改開機。"""
 
 import argparse
 from hashlib import sha256
@@ -10,7 +10,7 @@ import re
 import tarfile
 
 
-VERSION = "0.7.0-preview.1"
+VERSION = "0.7.0"
 BASE = f"extreme-{VERSION}-public"
 KERNEL = "7.3.4-nuc-rt-cpucross"
 WORKER = "bin/srova-native-flac-worker"

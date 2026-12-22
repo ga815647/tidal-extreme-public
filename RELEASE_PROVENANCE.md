@@ -1,12 +1,12 @@
-# Extreme 0.7.0-preview.1 成品與重建
+# Extreme 0.7.0 成品與重建
 
-以下保留封裝時的驗證紀錄，後續試播結果見[目前進度](README.md#目前進度)。依[安裝指南](docs/INSTALL.md)核對套件 `kit/public/` 中的四份檔案。只有手上的成品能用該份校驗值與驗證結果，重新封裝後須重新比對。
+本版是送驗候選，尚未正式發佈。依[安裝指南](docs/INSTALL.md)核對下列四份附件。驗證結果只適用於同批成品，重新封裝後須重新比對。
 
 | 附件 | 用途 |
 | --- | --- |
 | `RELEASE.json` | `version` 與 `edition` 辨識版本，`runtime` 和 `source` 給出兩個檔名，另列平台、輸出、原生元件及 PCM ABI 的 SHA-256 |
-| `extreme-0.7.0-preview.1-<edition>.tar.gz` | 播放器、原生音訊核心、FLAC worker、PCM ABI、版本與授權檔 |
-| `extreme-0.7.0-preview.1-<edition>-source.tar.gz` | 對應原始碼、離線 Rust 依賴、驅動來源、重建步驟、主機安裝與調校 Skill、DAC 預檢與回報表、靜態手機入口 |
+| `extreme-0.7.0-<edition>.tar.gz` | 播放器、原生音訊核心、FLAC worker、PCM ABI、版本與授權檔 |
+| `extreme-0.7.0-<edition>-source.tar.gz` | 對應原始碼、離線 Rust 依賴、驅動來源、重建步驟、主機安裝與調校 Skill、DAC 預檢與回報表、靜態手機入口 |
 | `SHA256SUMS` | 同一目錄前三份檔案的 SHA-256 |
 
 兩包各有內層 `SHA256SUMS` 與相同的 `RELEASE.json`。同版號重新封裝時，請以 `source_revision` 辨認封裝所用的 Git 提交，來源包不帶 Git 歷史。`player_revision` 由執行內容的校驗清單和版本資料算出，與執行包的 `REVISION` 相同，前七碼用於 `nuc-candidate-<前七碼>` 目錄名。切換用完整的 `player_revision`。
@@ -36,8 +36,8 @@
 
 ## 驗證範圍
 
-- **先前實機**　N4505、HS02、D90SE 上的送樣觀察與限制見[播放設計](docs/PLAYBACK-DESIGN.md)。這次預覽版尚未實播驗收。
+- **先前實機**　N4505、HS02、D90SE 上的送樣觀察與限制見[播放設計](docs/PLAYBACK-DESIGN.md)。`0.7.0-preview.1` 的測試時數不計入本版。
 - **離線與虛擬環境**　封裝、相依元件、合成帳號、瀏覽器與 DAC 快照只驗對應的軟體行為。解壓 ZIP、讀取虛擬裝置描述或在虛擬機啟動程式，都不能證明實體 USB 送樣。參考 L3 會拒絕偵測到的虛擬機環境。
-- **待驗**　本版在實機上的安裝、播放、升級、回退與長時間穩定性，以及其他主機和 DAC 的相容性。送樣、出聲和聽感應分別記錄。
+- **待驗**　乾淨主機安裝、冷開機、播放、升級、回退、新一輪 96 小時實機長測，以及其他主機和 DAC 的相容性。送樣、出聲和聽感應分別記錄。
 
 [版本紀錄](CHANGELOG.md) · [授權](LICENSE) · [第三方聲明與使用條件](NOTICE.md)

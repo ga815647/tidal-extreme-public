@@ -1,3 +1,1 @@
-"""
-App module - contains TidalApp handlers and builders.
-"""
+"""Headless player initialization."""

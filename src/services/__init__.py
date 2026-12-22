@@ -1,6 +1,14 @@
 # Services module - Service layer
-from .lyrics import LyricsManager
-from .mpris import MPRISService
-from .signal_path import AudioSignalPathWindow
+from importlib import import_module
 
-__all__ = ['LyricsManager', 'AudioSignalPathWindow', 'MPRISService']
+_EXPORTS = {
+    "LyricsManager": ".lyrics",
+}
+
+__all__ = list(_EXPORTS)
+
+
+def __getattr__(name):
+    if name in _EXPORTS:
+        return getattr(import_module(_EXPORTS[name], __name__), name)
+    raise AttributeError(name)

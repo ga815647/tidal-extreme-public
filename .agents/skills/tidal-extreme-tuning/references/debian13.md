@@ -1,4 +1,4 @@
-# 從乾淨 Debian 13 準備 Extreme public
+# 從乾淨 Debian 13 準備 Extreme 0.7.0 public
 
 **先確認手上的材料。** 四份 public 附件可驗包、解出播放器及驅動來源、準備相依套件與服務設定。完整試開另須同版的核心、受信任 L3 配對、RAM 根映像、主機服務及救援方案。這些項目沒有附在播放器內，請向主機整合者取得。缺件就停在對應步驟，保留可開機的 Debian。此流程尚未做實機驗收。
 
@@ -52,14 +52,14 @@ sudo grep -E '^(menuentry|submenu)|next_entry|saved_entry' /boot/grub/grub.cfg
 
 確認版本、amd64、系統根及 `/boot` 同屬已辨識的 內部磁碟分割區，記下兩者共用的原 Debian ext4 檔案系統 UUID，保存在重開機後仍可查閱的維護紀錄。確認具可用 Debian 項目、網路、DNS、時間、空間及救援途徑。8081 有其他服務、已有單次開機安排或有人使用時停止變更。不清楚 Secure Boot 或模組信任政策時先補查。缺 Python 時，可在確認維護範圍後以 `sudo apt-get update` 和 `sudo apt-get install python3` 補齊。
 
-## 3. 先核對發行附件，再解包
+## 3. 先核對送驗附件，再解包
 
-將同一批的四份檔案放在 `$HOME/public`，另從可信發行紀錄取得整份 `SHA256SUMS` 的 64 碼 SHA-256、小寫完整 `source_revision` 和 `player_revision`。例如從工作站用 `scp -r public 一般帳號@主機位址:` 傳至尚無同名目錄的帳號家目錄。不能只拿同一份下載算出的摘要自證來源。
+將同一批的四份檔案放在 `$HOME/public`，另從可信封裝紀錄取得整份 `SHA256SUMS` 的 64 碼 SHA-256、小寫完整 `source_revision` 和 `player_revision`。例如從工作站用 `scp -r public 一般帳號@主機位址:` 傳至尚無同名目錄的帳號家目錄。不能只拿同一份下載算出的摘要自證來源。
 
 ```sh
 set -eu
 P="$HOME/public"
-B=extreme-0.7.0-preview.1-public
+B=extreme-0.7.0-public
 printf '可信 SHA256SUMS 摘要 > '
 read -r PIN
 test "${#PIN}" -eq 64
@@ -71,7 +71,7 @@ tar -xOzf "$P/$B-source.tar.gz" "$B-source/$tool/debian13.py" > "$D/debian13.py"
 python3 -IB "$D/debian13.py" "$P" --sha256 "$PIN"
 ```
 
-僅使用已驗證的同批工具。早期來源包若缺這支工具，可另取經獨立驗證的[準備程式](../scripts/debian13.py)，放在全新工作目錄使用，保留原四件不動。上方 Python 預設只讀，會比對 public 版別、平台、內外清單、兩包內容、原生元件及播放器識別碼。人工再核對兩個完整 revision。`boot_ready=false` 表示尚無開機驗收。缺件、摘要或版本不符就停止。
+僅使用同批來源包內的[準備程式](../scripts/debian13.py)。程式預設只讀，會核對 `0.7.0`、public 版別、平台、內外清單、兩包內容、原生元件及播放器識別碼。人工再核對兩個完整 revision。`boot_ready=false` 表示尚無開機驗收。缺件、摘要或版本不符就停止。
 
 以 `ip -br -4 addr` 確認此機固定或保留租約的私人 IPv4。未指定 `--listen` 時，候選服務只供本機。下列準備步驟會建立全新目錄，失敗時勿沿用半成品。各節沿用同一 shell 的變數。
 

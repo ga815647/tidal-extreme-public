@@ -1,28 +1,11 @@
-"""Application constants extracted from main.py"""
+"""Player settings and audio defaults."""
+
 
 class PlayMode:
     LOOP = 0
     ONE = 1
     SHUFFLE = 2
     SMART = 3
-
-    ICONS = {
-        0: "hiresti-mode-loop-symbolic",
-        1: "hiresti-mode-one-symbolic",
-        2: "hiresti-mode-shuffle-symbolic",
-        3: "hiresti-mode-smart-symbolic"
-    }
-
-    TOOLTIPS = {
-        0: "Loop All (Album/Playlist)",
-        1: "Loop Single Track",
-        2: "Shuffle (Randomize Order)",
-        3: "Smart Shuffle (Algorithm)"
-    }
-
-
-class LyricsSettings:
-    FONT_PRESETS = ["Live", "Studio", "Compact"]
 
 
 class AudioLatency:
@@ -33,6 +16,10 @@ class AudioLatency:
         "Low Latency (40ms)": (40, 4),
         "Aggressive (20ms)": (20, 2)
     }
+
+
+USB_CLOCK_DEFAULT = "Push"
+USB_CLOCK_MODE_MAP = {"Push": 0, "Pull": 1}
 
 
 class AlsaMmapRealtimePriority:
@@ -48,24 +35,7 @@ class AlsaMmapRealtimePriority:
     }
 
 
-class VisualizerSettings:
-    BAR_OPTIONS = [4, 8, 16, 32, 48, 64, 128, 256, 512]
-    BACKEND_POLICIES = ["Quality"]
-
-
 class CacheSettings:
     DEFAULT_MAX_MB = 300
     DEFAULT_MAX_DAYS = 30
     DEFAULT_AUDIO_TRACKS = 20
-
-
-class LikedTracksCache:
-    TTL_SEC = 300.0  # 5 minutes; fav toggles bypass TTL via force=True
-
-
-class VizWarmup:
-    DURATION_S = 2.0
-
-
-class DiagEvents:
-    MAX_ENTRIES = 120

@@ -1,6 +1,6 @@
 # TIDAL Extreme notices
 
-Extreme 0.7.0-preview.1 (2026-12-21) is a modified player. Changes include
+Extreme 0.7.0 (modified 2026-12-22) is a TIDAL-only candidate. Changes include
 whole-track PCM preparation, Source Pages output, session and queue handling,
 a Traditional Chinese web remote, packaging and host compatibility checks.
 The player is provided under GNU GPL version 3. See `LICENSE` for the full
@@ -47,19 +47,22 @@ The separate SROVA Remote Android and SROVA Cast projects are excluded.
   See `src/ui_web/next/assets/HankenGrotesk-LICENSE.txt`.
 - The Debian and Python dependency lists identify separately installed software.
 
-## Spotify Soloist
+## Spotify Soloist (retired)
 
-The inherited Spotify Soloist integration uses an external Spotify endpoint
-outside SROVA's native SOURCE 04 playback path. The runtime comes from Spotify.
+The retired Spotify Soloist integration used an external Spotify endpoint
+outside SROVA's native SOURCE 04 playback path. Spotify supplied the runtime.
 The Spotify Soloist executable and downloaded Soloist archives are not
 redistributed here. Private API material and runtime state are also excluded.
 
-## QBZ Qobuz reference
+## QBZ Qobuz reference (retired)
+
+The Qobuz integration has been removed. Its attribution and licence follow
+for historical reference.
 
 The Qobuz browser-service metadata extraction, catalog request/signing layer,
 normalized catalog model mapping, CMAF delivery, parsing and cryptographic
 implementation in `src/backend/qobuz.py`, `src/backend/qobuz_catalog.py` and
-`src/backend/qobuz_cmaf.py` is adapted from the QBZ project at commit
+`src/backend/qobuz_cmaf.py` were adapted from the QBZ project at commit
 `aa5690e4491507976b56a982025eb4b38ec8e064`:
 
 - Repository: https://github.com/vicrodh/qbz
