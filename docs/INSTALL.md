@@ -1,4 +1,4 @@
-# 安裝與試用 Extreme 0.7.0
+# 安裝與試用 Extreme 0.7.0-preview.2
 
 **本版是送驗候選，尚未正式發佈。** 乾淨主機安裝、冷開機、回退和新一輪 96 小時長測均待驗收。可先[離線核對播放器及來源包](#核對成品)。
 
@@ -25,8 +25,8 @@
 set -eu
 sha256sum --strict -c SHA256SUMS
 python3 -c 'import json; m=json.load(open("RELEASE.json")); print(m["edition"], m["version"], m["source_revision"], m["player_revision"])'
-test "$(python3 -c 'import json; print(json.load(open("RELEASE.json"))["version"])')" = 0.7.0
-base=extreme-0.7.0-$(python3 -c 'import json; print(json.load(open("RELEASE.json"))["edition"])')
+test "$(python3 -c 'import json; print(json.load(open("RELEASE.json"))["version"])')" = 0.7.0-preview.2
+base=extreme-0.7.0-preview.2-$(python3 -c 'import json; print(json.load(open("RELEASE.json"))["edition"])')
 work=$(mktemp -d)
 tar -xzf "$base-source.tar.gz" -C "$work"
 tar -xzf "$base.tar.gz" -C "$work"
@@ -35,8 +35,8 @@ app="$work/nuc-candidate-$(printf %.7s "$rev")"
 for root in "$work/$base-source" "$app"; do
     cmp RELEASE.json "$root/RELEASE.json"
     (cd "$root" && sha256sum --strict --quiet -c SHA256SUMS)
-    test "$(cat "$root/version.txt")" = 0.7.0
-    test "$(cat "$root/src/version.txt")" = 0.7.0
+    test "$(cat "$root/version.txt")" = 0.7.0-preview.2
+    test "$(cat "$root/src/version.txt")" = 0.7.0-preview.2
 done
 test "$(cat "$app/REVISION")" = "$rev"
 printf '%s\n' "$app" "$rev"
@@ -49,7 +49,7 @@ printf '%s\n' "$app" "$rev"
 1. 確認獲准中斷且無其他人操作。記下現行服務的完整識別碼、執行目錄、設定、帳號、曲序和停點，保留已驗原目錄及校驗清單。用播放器停止播放，等下載、寫入結束。確認 PCM 關閉、暫時掛載已卸載且無在途 I/O。
 2. 依主機既有流程，將核對過的執行目錄完整複製至 RAM 候選目錄。保留目錄名、執行權限及包內的 `RELEASE.json`。新目錄須由 root 擁有，不用符號連結，服務帳號、群組及其他人不得寫入。若目標已存在就停下。從新目錄再驗一次 `sha256sum --strict -c SHA256SUMS`。
 3. 交給主機既有的 `switch-app.py`，參數為新包完整的 `player_revision`。它在本次開機停止舊服務、核對儲存並切換，啟動失敗會嘗試還原。先在主機確認只有一個播放器服務，程序目錄、載入的原生元件及 `REVISION` 均相符。未登入時，版本與 USB 查詢會回覆 `409 login_required`。
-4. 在同一區網打開 `http://<主機位址>:8081/`。登入 TIDAL 後，查 `/api/version` 確認版本為 `0.7.0`，再查 `/api/system/usb-urb`，核對「設定」中的 DAC、本次開機及登入帳號。Android 可從「設定」的「安裝 Extreme」進入既有的[手機安裝頁](https://extreme-remote.ga815647.chatgpt.site/)。iOS 可在 Safari 用「分享」加入主畫面。手機入口與主機更新分開。來源包的 `pages/` 只含靜態檔，另架網站不會自動成為受信任的配對來源。
+4. 在同一區網打開 `http://<主機位址>:8081/`。登入 TIDAL 後，查 `/api/version` 確認版本為 `0.7.0-preview.2`，再查 `/api/system/usb-urb`，核對「設定」中的 DAC、本次開機及登入帳號。Android 可從「設定」的「安裝 Extreme」進入既有的[手機安裝頁](https://extreme-remote.ga815647.chatgpt.site/)。iOS 可在 Safari 用「分享」加入主畫面。手機入口與主機更新分開。來源包的 `pages/` 只含靜態檔，另架網站不會自動成為受信任的配對來源。
 5. 「L3 已就緒」只代表開機檢查通過。依[試播與停止](../.agents/skills/tidal-extreme-tuning/references/dac-compatibility.md)確認同一曲目、裝置及世代的 `prepared_output.actual=source-pages`、`completion_known=true` 和 `completed_frames` 持續增加。另記實際出聲、暫停續播、切歌、自然接歌及停止釋放結果。其他 DAC 可用[回報表](../.github/ISSUE_TEMPLATE/dac_compatibility.yml)填去識別化摘要。
 
 ## 核對佇列

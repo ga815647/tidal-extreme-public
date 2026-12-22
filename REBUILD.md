@@ -2,7 +2,7 @@
 
 ## Starting from Git
 
-### 從目前提交重建 0.7.0 送驗候選
+### 從目前提交重建 Preview 2
 
 [GitHub Actions](.github/workflows/verify-public.yml) 在推送到 `main` 或手動執行時核對封包，只公布紀錄與摘要。這項檢查不會上傳套件、建立 Release、安裝或啟動播放器。
 
@@ -23,21 +23,21 @@ printf '%s\n' "$work/kit" "$work/kit/public"
 
 Docker 以目前帳號的 UID 和 GID 啟動無網路的暫用容器，唯讀掛載建置輸入，在容器的 `/tmp` 記憶體檔案系統編譯。請預留足夠記憶體。程式逐一核對新建的音訊核心、FLAC worker 和 `PCM_ABI`。主機套件另取 Beta 1 的核心、標頭與兩個已簽署模組，交由 [build.py](packaging/extreme/reference-host/build.py) 組裝及驗證。
 
-`kit/public/extreme-0.7.0-public.tar.gz` 必須符合下列兩項。來源包和主機套件的摘要會隨公開文件等內容改變。記錄輸出的公開 Git 提交與套件清單摘要。`RELEASE.json` 的 `source_revision` 保留送驗候選原始封裝時的提交，與本次公開 Git 提交分開記錄。
+`kit/public/extreme-0.7.0-preview.2-public.tar.gz` 必須符合下列兩項。來源包和主機套件的摘要會隨公開文件等內容改變。記錄輸出的公開 Git 提交與套件清單摘要。`RELEASE.json` 的 `source_revision` 指向雙語介面與版本提交，與本次公開 Git 提交分開記錄。
 
 | 檢查 | 預期值 |
 | --- | --- |
-| `player_revision` | `c0f6c4cdf307361b15fa08d3652a13975789646c` |
-| 播放器 SHA-256 | `92eb9ec4401007ec19e61c7eaa559927e93770e021c7c1395c87c9750f4a8eb1` |
+| `player_revision` | `d118dc207e0d50c56d41a4d86001030575e9c4c3` |
+| 播放器 SHA-256 | `ac4930ee64cb678d94a1b8b7913b8a901ae4173466932e5e7ecbd74f7b62c51e` |
 
-### 重現 Beta 1 或重新編譯原生元件
+### 重現 Preview 2 或重新編譯原生元件
 
 This tree contains the player, drivers and host scripts. The Beta 1 tag
 predates this source import. Git omits the 221 crates in `vendor/` and the
-archive's `SHA256SUMS`. Read the original Beta 1 introduction in
+archive's `SHA256SUMS`. Read the Preview 2 introduction in
 `"$SRC/README.md"` after extraction.
 
-Download the Debian tar from [Beta 1](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.1).
+Download the Debian tar from [Preview 2](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.2).
 Run just the [verification and extraction block](INSTALL.md#verify-and-extract)
 on Debian 13. Keep that shell open. It sets `SRC` to a clean, verified source
 tree, including the original README, checksums and dependencies.

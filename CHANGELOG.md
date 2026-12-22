@@ -1,6 +1,12 @@
 # TIDAL Extreme 版本紀錄
 
-## 0.7.0 — 送驗候選，尚未正式發佈
+## 0.7.0-preview.2 · 2026-12-23
+
+- Choose English or Traditional Chinese in Settings. The browser remembers the choice. The ready badge moves into Settings while warnings stay visible.
+- 在「設定 → 語言」切換繁中或英文。右上角隱藏「L3 已就緒」，開機狀態保留在設定，異常仍提示。
+- 以先前的 0.7.0 公開候選為基礎。此次介面更新沿用該候選的播放引擎與驅動，長測紀錄仍屬原版本。
+
+### 0.7.0 候選版累積變更
 
 - 播放來源限 TIDAL。保留歌曲電台、歌手電台、歌詞、佇列和快取。一般版只使用目前登入帳號的收藏。
 - 統一使用區網網頁遙控器，舊首頁自動轉址，保留[手機安裝與回退](docs/INSTALL.md)。移除桌面介面、舊網頁用戶端、Spotify、Qobuz、本機與網路檔案庫、網路電台及 Last.fm 整合。
