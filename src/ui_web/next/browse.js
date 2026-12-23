@@ -842,10 +842,15 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             if (localSearch && data.library?.shelf && kind === "collection") {
                 const collection = await library.searchShelves(data.library,signal).catch(()=>null);
                 if (!collection || !current() || signal.aborted) return;
-                data.library = {...data.library,collection:{...data.library.collection,...collection}};
+                // The foreground can replace favorites while the playlist
+                // directory is pending, even at the same host revision.
+                const latest = shelfData.library;
+                const merged = {...collection,...latest.collection};
+                if (collection.playlists) merged.playlists = collection.playlists;
+                shelfData.library = {...latest,collection:merged};
                 if (localSearch.text) {
                     route.scrollTop = root.scrollTop;
-                    render(data);
+                    render(shelfData);
                 }
             }
             if (kind === "collection" && (direction === 1 || direction === -1) && content.animate &&

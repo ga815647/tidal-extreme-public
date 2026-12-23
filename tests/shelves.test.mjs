@@ -460,3 +460,37 @@ test("a confirmed removal patches a refreshed shelf without asking a lagging pro
     assert.equal((await f.read("myalbums")).items.length,1);
     assert.equal(f.calls.filter(x=>x.shelf).length,3);
 });
+
+test("late playlist search fills its count without undoing newer same-revision favorites",async()=>{
+    const f=fixture(),root=browseRoot(),wait=Promise.withResolvers();
+    const route={kind:"collection",shelf:"myalbums",collectionSearch:{scope:f.library.scope(),text:"match"}};
+    let current=false;
+    f.setChange(data=>{
+        if (data.shelf==="playlists") return wait.promise.then(()=>({...data,
+            collection:{playlists:[{key:"p",name:"Match playlist",count:1}]}}));
+        if (data.shelf==="tracks") return {...data,collection:{tracks:current ? [] : [{id:"1",title:"Match track"}]}};
+        if (data.shelf==="albums") return {...data,collection:{albums:[current ?
+            {id:"8",title:"Match after"} : {id:"9",title:"Match before"}]}};
+        return data;
+    });
+    await f.library.foreground({});
+    await f.library.enterCollection();
+    const dispose=mountBrowse(root,{route,catalog:f.catalog,library:f.library});
+    await tick();
+    const names=()=>descendants(root).filter(x=>x.tag==="strong").map(x=>x.textContent);
+    const count=shelf=>descendants(root).find(x=>x.id==="matches-"+shelf).textContent;
+    assert.deepEqual(names(),["Match before"]);
+    current=true;
+    root.scrollTop=89;
+    f.library.background();
+    await f.library.foreground({});
+    await tick();
+    assert.deepEqual(names(),["Match after"]);
+    wait.resolve();
+    await tick();
+    assert.deepEqual(names(),["Match after"]);
+    assert.equal(count("myplaylists"),1);
+    assert.equal(count("mysongs"),0);
+    assert.equal(root.scrollTop,89);
+    dispose();
+});
