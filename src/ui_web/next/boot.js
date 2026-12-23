@@ -35,6 +35,58 @@ const value = getter => typeof getter === "function" ? getter() : getter;
 const view = kind => kind === "genres" ? "genre" : kind;
 const queueTarget = snapshot => snapshot.source === "tidal" && !snapshot.live ? snapshot.target : null;
 
+// Routes live in memory. History carries only the session generation and
+// index, never the account, query, title, or track identity.
+export function createRoutes(history,render) {
+    const generation = crypto.getRandomValues(new Uint32Array(4)).join("-");
+    const stack = [{kind:"now"}];
+    let index = 0, pending;
+    const current = () => stack[index];
+    history.replaceState({generation,index},"");
+
+    function push(route) {
+        const previous = current();
+        if (!route.refresh) {
+            pending = undefined;
+            if (history.state?.generation !== generation || history.state.index !== index)
+                history.replaceState({generation,index},"");
+            index++;
+            stack.length = index;
+            history.pushState({generation,index},"");
+        }
+        stack[index] = route;
+        render(route.refresh ? null : previous);
+    }
+    function align() {
+        // A rapid second Back can precede the first browser traversal.
+        // Serialize traversals, but never wait for one to update the screen.
+        const state = history.state;
+        if (state?.generation !== generation || state.index <= index || pending === state.index) return;
+        pending = state.index;
+        if (state.index === index+1) history.back();
+        else history.go(index-state.index);
+    }
+    function back(target = index-1) {
+        if (target < 0 || target >= index) return;
+        const previous = current();
+        index = target;
+        render(previous,true);
+        align();
+    }
+    function pop(state) {
+        const same = state?.generation === generation && stack[state.index];
+        const next = same ? state.index : 0;
+        const catchingUp = same && pending !== undefined && next < pending && next > index;
+        pending = undefined;
+        if (catchingUp) return align();
+        if (next === index) return;
+        const previous = current(), reverse = next < index;
+        index = next;
+        render(same && previous,reverse);
+    }
+    return {stack,current,push,back,pop,get index(){return index;}};
+}
+
 export function boot(root, dependencies = {}) {
     root.innerHTML = shell;
     const find = selector => root.querySelector(selector);
@@ -65,21 +117,22 @@ export function boot(root, dependencies = {}) {
     }
     function retirePlaylist(id,local) {
         // Include Forward entries, leaving unrelated navigation in place.
-        const active = stack[index];
+        const {stack} = routes;
+        const active = routes.current();
         stack.forEach((route,i)=>{
             if (route.kind === "playlist" && !!route.library === local && route.id === id)
                 stack[i] = {...stack[i-1]};
         });
-        return active !== stack[index];
+        return active !== routes.current();
     }
     const library = nuc ? createLibrary({request:send,host:()=>host,
         invalidate(kind,info,change) {
             if (kind === "deleted") {
                 const id = info.deleted_playlist_id;
                 nuc.invalidate("myplaylists",id);
-                if (id && retirePlaylist(id,false)) return history.back();
+                if (id && retirePlaylist(id,false)) return routes.back();
                 // The user may have navigated away before the receipt.
-                const route = stack[index];
+                const route = routes.current();
                 if ((route.kind === "search" && route.query) ||
                     (!id && route.kind === "playlist" && !route.library)) render();
                 return;
@@ -101,20 +154,20 @@ export function boot(root, dependencies = {}) {
             else if (info?.collection && (info.shelf || info.checked)) favorites.sync(info);
             if (kind === "mode" && !info?.pending_mode) favorites.observe(host.logged && library.canPlay(),true);
             if (kind === "edit" && change?.type === "playlist" && ["delete","unfollow"].includes(change.op)) {
-                if (retirePlaylist(change.key,true)) return history.back();
+                if (retirePlaylist(change.key,true)) return routes.back();
                 if (!info) return;
             }
             // Keep the pending detail mounted until its own receipt arrives.
-            const route = stack[index];
+            const route = routes.current();
             if (kind === "edit" && route?.library && library.removing(route.id) &&
                 info?.collection_complete && !info.collection.playlists.some(p=>p.key === route.id)) return;
             if ((kind === "edit" || kind === "mode") &&
-                (stack[index]?.kind === "collection" || stack[index]?.library)) render();
+                (routes.current()?.kind === "collection" || routes.current()?.library)) render();
         }}) : null;
     const favorites = nuc ? createFavorites({root,request:send,account:nuc.account,library,
         invalidate(type) {
             nuc.invalidate(type === "track" ? "mysongs" : "myalbums");
-            if (stack[index]?.kind === "collection") render();
+            if (routes.current()?.kind === "collection") render();
         }}) : null;
     const playback = createPlayback({request:send,openStream:dependencies.openStream,
         onCatalogStatus:body => {
@@ -139,20 +192,15 @@ export function boot(root, dependencies = {}) {
         foreground:() => !signal.aborted && account && account !== "logged-out" && account === value(source.account) &&
             (!library || library.canPlay()) ? playback.get() : null});
     let queue = newQueue();
-    let catalog, account, radio, stack, index, generation, unmount, returnFocus;
+    let catalog, account, radio, routes, unmount, returnFocus;
 
-    // History carries no account, query, track identity or title. A previous
-    // account's entry cannot reopen a detail or resurrect its provider data.
     function reset() {
         account = value(source.account);
         radio = value(source.radioVisible);
         catalog = createCatalog({provider:source.provider,account:() => value(source.account),
             radioVisible:() => value(source.radioVisible),library});
-        generation = crypto.getRandomValues(new Uint32Array(4)).join("-");
-        stack = [{kind:"now"}];
-        index = 0;
+        routes = createRoutes(history,render);
         returnFocus = null;
-        history.replaceState({generation,index},"");
         render();
     }
     function changed() {
@@ -164,27 +212,19 @@ export function boot(root, dependencies = {}) {
     }
     function navigate(route) {
         if (signal.aborted || changed()) return;
-        if (route.kind === "back") {
-            if (index) history.back();
-            return;
-        }
-        if (route.kind === stack[index].kind && !route.id && !route.refresh && !route.collectionSearch) return;
-        const previous = stack[index];
+        if (route.kind === "back") return routes.back();
+        const previous = routes.current();
+        if (route.kind === previous.kind && !route.id && !route.refresh && !route.collectionSearch) return;
         if (route.kind === "collection" && previous.collectionShelf) {
             // The Collection tab returns to the same filtered shelf as Back.
+            const {stack,index} = routes;
             let parent = index - 1;
             while (stack[parent]?.collectionShelf) parent--;
-            if (stack[parent]?.collectionSearch) return history.go(parent-index);
+            if (stack[parent]?.collectionSearch) return routes.back(parent);
             route.shelf = previous.collectionShelf;
         }
-        if (!route.refresh) {
-            if (stack[index].kind === "now") returnFocus = document.activeElement;
-            index++;
-            stack.length = index;
-            history.pushState({generation,index},"");
-        }
-        stack[index] = route;
-        render(route.refresh ? null : previous);
+        if (!route.refresh && previous.kind === "now") returnFocus = document.activeElement;
+        routes.push(route);
     }
     // Navigation is synchronous. Animate only the arriving surface, never an
     // outgoing copy of account data or an overlay that could intercept taps.
@@ -223,7 +263,7 @@ export function boot(root, dependencies = {}) {
         unmount?.();
         unmount = null;
         main.replaceChildren();
-        const route = stack[index], now = route.kind === "now";
+        const route = routes.current(), now = route.kind === "now";
         if (route.collectionSearch?.scope.aborted) delete route.collectionSearch;
         if (route.kind === "collection" && previous && previous !== "collection" &&
             !from.collectionShelf && library?.enabled()) library.enterCollection();
@@ -270,7 +310,7 @@ export function boot(root, dependencies = {}) {
                     return;
                 }
                 await queue.queueAction(intent,active);
-                if ((intent.kind === "single" || intent.kind === "collection") && stack[index] === route)
+                if ((intent.kind === "single" || intent.kind === "collection") && routes.current() === route)
                     navigate({kind:"now"});
             };
             unmount = mountBrowse(main,{route,catalog,navigate,queueAction,playback,favorites,library});
@@ -289,17 +329,14 @@ export function boot(root, dependencies = {}) {
     listen(document,"visibilitychange",() => {
         if (!document.hidden) changed();
         else library?.background();
-        resumingQueue = !document.hidden && stack[index].kind === "queue";
+        resumingQueue = !document.hidden && routes.current().kind === "queue";
         playback.setVisible(!document.hidden);
     });
     listen(window,"catalog-change",changed);
     listen(window,"popstate",event => {
         if (changed()) return;
         find("dialog[open]")?.close();
-        const prior = index;
-        const same = event.state?.generation === generation && stack[event.state.index];
-        index = same ? event.state.index : 0;
-        render(same && stack[prior],index < prior);
+        routes.pop(event.state);
     });
     listen(find("nav"),"click",event => {
         const tab = event.target.closest("button")?.dataset.nav;
@@ -313,7 +350,7 @@ export function boot(root, dependencies = {}) {
         const next = queueTarget(snapshot);
         // During resume, get() can withhold a target without publishing a
         // change. A queue opened then has no mounted view until ready arrives.
-        const remount = stack[index].kind === "queue" && !!unmount !== !!next;
+        const remount = routes.current().kind === "queue" && !!unmount !== !!next;
         // A selection may keep its target across preparation and commit.
         // Neither the track ID nor the target identifies the committed row.
         if (!remount && next === target && cursor === snapshot.queueIndex &&
