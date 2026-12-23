@@ -130,20 +130,22 @@ test("verified visible tracks use the ordinary count and play action with either
     }
 });
 
-test("a real gap still warns and offers playback of loaded tracks only",async()=>{
-    const f=fixture(), root=browseRoot();
-    f.setChange(data=>data.shelf==="tracks" ? {...data,reported_total:2,page:2,
-        reason:"incomplete_page",shelf_complete:false} : data);
-    await f.library.enterCollection();
-    const dispose=mountBrowse(root,{route:{kind:"collection",shelf:"mysongs"},catalog:f.catalog,library:f.library});
-    await new Promise(resolve=>setImmediate(resolve));
-    const page=root.children[0].children, status=page.find(el=>el.className==="b-status");
-    assert.match(page[0].children[1].textContent,/數量未確認|Count unknown/);
-    assert.match(status.textContent,/TIDAL.*2/);
-    assert.ok(status.children.some(el=>/重試|Retry/.test(el.textContent)));
-    assert.match(page.at(-1).children[0].children[0].textContent,/播放已載入的歌曲|Play loaded tracks/);
-    dispose();
-});
+for (const [reason,total] of [["incomplete_page",2],["stable_subset",100],["stable_subset",3]]) {
+    test(`a gap of 1/${total} with ${reason} warns and offers only loaded tracks`,async()=>{
+        const f=fixture(), root=browseRoot();
+        f.setChange(data=>data.shelf==="tracks" ? {...data,reported_total:total,page:2,
+            reason,shelf_complete:false} : data);
+        await f.library.enterCollection();
+        const dispose=mountBrowse(root,{route:{kind:"collection",shelf:"mysongs"},catalog:f.catalog,library:f.library});
+        await new Promise(resolve=>setImmediate(resolve));
+        const page=root.children[0].children, status=page.find(el=>el.className==="b-status");
+        assert.match(page[0].children[1].textContent,/數量未確認|Count unknown/);
+        assert.match(status.textContent,new RegExp("TIDAL.*"+total));
+        assert.ok(status.children.some(el=>/重試|Retry/.test(el.textContent)));
+        assert.match(page.at(-1).children[0].children[0].textContent,/播放已載入的歌曲|Play loaded tracks/);
+        dispose();
+    });
+}
 
 test("the active shelf names the failed page, with a retry instead of an empty state",async()=>{
     const f=fixture(), root=browseRoot();

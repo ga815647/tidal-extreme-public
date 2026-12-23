@@ -369,7 +369,7 @@ class _ShelfRead(_Read):
                 checks.append((self.page, offset, len(rows), self._digest(rows)))
             yield from rows
             first = ids(rows) if (not offset and key in ("tracks", "albums", "artists")
-                                  and 0 < len(rows) < total <= limit) else ()
+                                  and rows and len(rows) + 1 == total <= limit) else ()
             # A provider may silently cap the requested size. Never jump over
             # missing positions or infer the end from a short response.
             offset += len(rows)

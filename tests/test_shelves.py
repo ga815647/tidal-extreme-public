@@ -98,6 +98,23 @@ class Shelves(unittest.TestCase):
                 self.assertEqual([start for _, _, start in self.calls], offsets)
                 self.assertEqual(self.limits[-1], 100)
 
+    def test_multi_item_gap_stays_incomplete_even_if_first_page_would_repeat(self):
+        self.rows["favorites/tracks"] = [song(1)]
+        for total, suffix in ((100, []), (3, [song(1)])):
+            with self.subTest(total=total):
+                self.calls.clear()
+                def gap(path, start, data):
+                    data.update(totalNumberOfItems=total, _etag="")
+                    if start:
+                        data.update(items=suffix)
+                self.change = gap
+                result = self.read("tracks")
+                self.assertEqual((result["reason"], result["page"]), ("incomplete_page", 2))
+                self.assertFalse(result["shelf_complete"])
+                self.assertEqual(result["reported_total"], total)
+                self.assertEqual(len(result["collection"]["tracks"]), 1)
+                self.assertEqual(sum(start == 0 for _, _, start in self.calls), 1)
+
     def test_unstable_or_malformed_gap_is_not_a_stable_subset(self):
         self.rows["favorites/tracks"] = [song(1), song(2)]
         for patch, cause in (({"items": [song(2), song(1)]}, "recheck_changed"),

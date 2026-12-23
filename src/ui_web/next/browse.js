@@ -59,9 +59,15 @@ const labels = {radio:tr("個人電台", "My radio"), genres:tr("探索曲風", 
 const filters = {all:tr("全部", "All"), playlist:tr("歌單", "Playlists"), album:tr("專輯", "Albums"), track:tr("單曲", "Singles")};
 // A verified visible subset has an ordinary display count. Membership and
 // search still require a complete shelf before proving absence.
-const visibleSubset = snapshot => snapshot?.reason === "stable_subset" &&
-    snapshot.shelf_complete === false && !snapshot.previous &&
-    ["tracks","albums","artists"].includes(snapshot.shelf) && snapshot.collection[snapshot.shelf]?.length > 0;
+function visibleSubset(snapshot) {
+    if (snapshot?.reason !== "stable_subset" || snapshot.shelf_complete !== false || snapshot.previous ||
+        !["tracks","albums","artists"].includes(snapshot.shelf)) return false;
+    const visible = snapshot.collection[snapshot.shelf]?.length;
+    // Older hosts reported the total even for larger gaps. New hosts
+    // reserve the page-zero result for a verified one-item difference.
+    return visible > 0 && (snapshot.reported_total == null ? snapshot.page === 0 :
+        snapshot.reported_total === visible + 1);
+}
 const unavailable = item => item.playable === false || item.available === false || item.unavailable;
 
 const fold = value => (value || "").normalize("NFKD").toLowerCase()
