@@ -57,6 +57,9 @@ class Shelves(unittest.TestCase):
             data = dict(offset=start, totalNumberOfItems=len(values), items=values[start:start+params["limit"]])
         elif path == "playlists/p":
             data = self.playlist
+        elif (method, path) in (("DELETE", "favorites/tracks/5"), ("POST", "favorites/tracks"),
+                                ("POST", "playlists/p/items/0")):
+            data = {}
         else:
             raise AssertionError(path)
         self.change(path, start, data)
@@ -74,6 +77,79 @@ class Shelves(unittest.TestCase):
         self.assertEqual(status, 200, result)
         self.assertFalse(result["collection_complete"])
         return result
+
+    def test_sort_fields_survive_shelf_and_full_reads_without_playlist_occurrence_dates(self):
+        added = "2026-03-10T12:34:56.123+08:00"
+        self.rows["favorites/tracks"] = [dict(song(5), created=added)]
+        self.rows["favorites/tracks"][0]["item"]["album"] = {"id": 7, "title": "Spring"}
+        self.rows["favorites/albums"][0].update(created=added)
+        self.rows["favorites/albums"][0]["item"]["releaseDate"] = "2024-02-29"
+        self.rows["favorites/artists"][0].update(created=added)
+        self.rows["playlistsAndFavoritePlaylists"][0].update(created=added)
+        self.playlist.update(created="2021-01-01T00:00:00Z")
+        self.rows["playlists/p/items"][0].update(created="2022-01-01T00:00:00Z")
+        shelves = {name: self.read(name)["collection"][name]
+                   for name in ("tracks", "albums", "artists", "playlists")}
+        self.assertEqual(len(self.calls), 4)
+        full = self.post(action="refresh")[1]
+        self.assertTrue(full["collection_complete"])
+        for collection in (shelves, full["collection"]):
+            for rows in collection.values():
+                self.assertEqual(rows[0].get("added_at"), added)
+            self.assertEqual(collection["tracks"][0]["album"], "Spring")
+            self.assertEqual(collection["albums"][0]["release_date"], "2024-02-29")
+            self.assertEqual(collection["playlists"][0]["last_updated"], "2026-01-01T00:00:00Z")
+        for track in full["collection"]["playlists"][0]["tracks"]:
+            self.assertNotIn("added_at", track)
+
+    def test_invalid_or_omitted_sort_fields_do_not_revive_previous_values(self):
+        favorite = self.rows["favorites/tracks"][0]
+        favorite.update(created="2026-01-01T00:00:00Z")
+        favorite["item"]["album"] = {"title": "Before"}
+        album = self.rows["favorites/albums"][0]["item"]
+        album["releaseDate"] = "2001-01-01"
+        self.playlist.update(createdAt="2025-01-01T00:00:00Z")
+        first = self.post(action="refresh")[1]["collection"]
+        self.assertEqual(first["playlists"][0].get("added_at"), "2025-01-01T00:00:00Z")
+        favorite.pop("created")
+        favorite["item"]["album"]["title"] = "https://example.invalid"
+        album["releaseDate"] = "2025-02-29"
+        self.playlist.update(createdAt={"bad": True}, lastUpdated=None)
+        for name, keys in (("tracks", ["album", "added_at"]), ("albums", ["release_date"]),
+                           ("playlists", ["added_at", "last_updated"])):
+            shelf = self.read(name)
+            self.assertTrue(shelf["shelf_complete"])
+            for key in keys:
+                self.assertNotIn(key, shelf["collection"][name][0])
+        self.playlist.update(created="2024-03-15T00:00:00Z")
+        self.playlist.pop("createdAt")
+        self.assertEqual(self.read("playlists")["collection"]["playlists"][0]["added_at"],
+                         "2024-03-15T00:00:00Z")
+
+    def test_readding_a_track_does_not_reuse_its_old_collection_date(self):
+        self.rows["favorites/tracks"] = [dict(song(5), created="2020-01-01T00:00:00Z")]
+        self.post(action="refresh")
+        for favorite in (False, True):
+            code, result = self.post(action="edit", type="track", id="5", favorite=favorite)
+            self.assertEqual(code, 200, result)
+        self.assertNotIn("added_at", result["collection"]["tracks"][0])
+
+    def test_playlist_edit_expires_the_previous_modified_date(self):
+        self.rows["playlists/p/items"] = [song(5), song(6)]
+        self.post(action="refresh")
+        def edited(path, start, data):
+            if path == "playlists/p" and ("POST", "playlists/p/items/0", 0) in self.calls:
+                data["_etag"] = "v2"
+        self.change = edited
+        code, result = self.post(action="edit", type="playlist", key="p", op="move",
+                                 position=1, to_position=2, revision=self.library.revision)
+        self.assertEqual(code, 200, result)
+        self.assertNotIn("last_updated", result["collection"]["playlists"][0])
+
+    def test_followed_playlist_creation_is_not_the_collection_date(self):
+        self.playlist.update(createdAt="2015-04-05T00:00:00Z", creator={"id": 72})
+        self.assertNotIn("added_at", self.read("playlists")["collection"]["playlists"][0])
+        self.assertNotIn("added_at", self.post(action="refresh")[1]["collection"]["playlists"][0])
 
     def test_small_stable_subset_requires_bounded_reread(self):
         self.rows["favorites/tracks"] = [song(n) for n in range(1, 68)]

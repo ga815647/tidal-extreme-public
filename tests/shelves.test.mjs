@@ -105,11 +105,117 @@ test("search loads other categories independently, excluding playlist contents u
 });
 
 function browseRoot() {
-    const element=()=>({dataset:{},style:{setProperty(){}},classList:{add(){}},setAttribute(){},addEventListener(){},
+    const element=tag=>({tag,dataset:{},style:{setProperty(){}},classList:{add(){}},setAttribute(k,v){this[k]=v;},
+        addEventListener(name,fn){this["on"+name]=fn;}, click(){return this.onclick({currentTarget:this});},
+        showModal(){this.open=true;},close(){this.open=false;},focus(){},
         children:[],append(...args){ this.children.push(...args); },replaceChildren(...args){ this.children=args; }});
     globalThis.document={createElement:element};
     return element();
 }
+
+function descendants(root) {
+    return [root,...root.children.flatMap(descendants)];
+}
+
+async function sortingPage(t,shelf,source,query,storage) {
+    const f=fixture(), root=browseRoot(), plays=[];
+    const descriptor=Object.getOwnPropertyDescriptor(globalThis,"localStorage");
+    Object.defineProperty(globalThis,"localStorage",{configurable:true,value:storage});
+    t.after(()=>descriptor ? Object.defineProperty(globalThis,"localStorage",descriptor) : delete globalThis.localStorage);
+    f.setChange(data=>source[data.shelf] ? {...data,collection:{[data.shelf]:source[data.shelf]}} : data);
+    await f.library.enterCollection();
+    const route={kind:"collection",shelf};
+    if (query) route.collectionSearch={scope:f.library.scope(),text:query};
+    const dispose=mountBrowse(root,{route,catalog:f.catalog,library:f.library,queueAction:action=>plays.push(action)});
+    t.after(dispose);
+    await new Promise(resolve=>setImmediate(resolve));
+    const all=()=>descendants(root);
+    const sort=()=>{
+        const control=all().find(el=>/^(排序|Sort)$/.test(el["aria-label"]));
+        assert.ok(control,"accessible sort button");
+        control.click();
+        const dialog=all().find(el=>el.tag==="dialog" && el.open);
+        assert.ok(dialog,"sort opens a modal");
+        const radios=descendants(dialog).filter(el=>el.type==="radio");
+        return {dialog,radios,selected:radios.filter(r=>r.checked).map(r=>r.value)};
+    };
+    return {...f,plays,all,sort,names:()=>all().filter(el=>el.tag==="strong").map(el=>el.textContent)};
+}
+
+test("sort after search keeps row playback and Play all in visible order without refetching",async t=>{
+    const tracks=[{id:"1",title:"Hit Z",album:"B",artist:"Bee",added_at:"2026-01-01T01:00:00+08:00"},
+        {id:"2",title:"Other",artist:"A"},{id:"3",title:"Hit A",artist:"C",album:"A",added_at:"2026-01-01T00:00:00Z"},
+        {id:"4",title:"Hit B",artist:"A",album:"A"}];
+    const f=await sortingPage(t,"mysongs",{tracks},"hit");
+    const calls=f.calls.length;
+    assert.deepEqual(f.names(),["Hit A","Hit Z","Hit B"]);
+    const {radios,selected}=f.sort();
+    assert.deepEqual(radios.map(r=>r.value),["added","title","album","artist"]);
+    assert.deepEqual(selected,["added"]);
+    radios[2].click();
+    assert.deepEqual(f.names(),["Hit A","Hit B","Hit Z"]);
+    f.sort().radios[3].click();
+    assert.deepEqual(f.names(),["Hit B","Hit Z","Hit A"]);
+    assert.equal(f.calls.length,calls);
+    assert.equal(f.plays.length,0);
+    await f.all().find(el=>el.className==="b-play").click();
+    await f.all().find(el=>el["aria-label"]?.endsWith(" Hit A")).click();
+    assert.deepEqual(f.plays.map(p=>p.index),[0,2]);
+    for (const p of f.plays)
+        assert.deepEqual(p.tracks.map(row=>[row.id,row.originalIndex]),[["4",0],["1",1],["3",2]]);
+    f.sort().radios[1].click();
+    assert.deepEqual(f.names(),["Hit A","Hit B","Hit Z"]);
+    assert.deepEqual(tracks.map(row=>row.id),["1","2","3","4"]);
+    assert.deepEqual(f.plays[0].tracks.map(row=>row.id),["4","1","3"]);
+});
+
+test("each collection shelf offers its own order and remembers only the chosen key",async t=>{
+    const stored=new Map();
+    const storage={getItem:key=>stored.get(key),setItem:(key,value)=>stored.set(key,value)};
+    const f=await sortingPage(t,"myalbums",{
+        albums:[{id:"1",title:"Z",artist:"A"},{id:"2",title:"A",artist:"Z",release_date:"2020-02-02"},
+            {id:"3",title:"B",release_date:"2024-01-01"}],
+        artists:[{id:"1",title:"Z"},{id:"2",title:"É"}],
+        playlists:[{key:"x",name:"X",last_updated:"2025-03-03"},{key:"y",name:"Y",last_updated:"2026-03-03"}]
+    },null,storage);
+    const switchTo=async i=>{
+        f.all().find(el=>el.className==="b-filters").children[i].click();
+        await new Promise(resolve=>setImmediate(resolve));
+        return f.sort();
+    };
+    const albums=f.sort();
+    assert.deepEqual(albums.radios.map(r=>r.value),["added","title","artist","release"]);
+    albums.radios[2].click();
+    assert.deepEqual(f.names(),["Z","A","B"]);
+    f.sort().radios[3].click();
+    assert.deepEqual(f.names(),["B","A","Z"]);
+    assert.equal(f.all().some(el=>el.open),false);
+    const artists=await switchTo(2);
+    assert.deepEqual(artists.radios.map(r=>r.value),["added","title"]);
+    assert.deepEqual(artists.selected,["added"]);
+    artists.radios[1].click();
+    assert.deepEqual(f.names(),["É","Z"]);
+    const playlists=await switchTo(3);
+    assert.deepEqual(playlists.radios.map(r=>r.value),["added","modified","title"]);
+    playlists.radios[1].click();
+    assert.deepEqual(f.names(),["Y","X"]);
+    const back=await switchTo(1);
+    assert.deepEqual(back.selected,["release"]);
+    descendants(back.dialog).find(el=>el.className==="b-cancel").click();
+    assert.equal(back.dialog.open,false);
+    assert.deepEqual(f.names(),["B","A","Z"]);
+    assert.deepEqual([...stored.values()],["release","title","modified"]);
+});
+
+test("storage denial leaves sorting usable and missing dates retain provider order",async t=>{
+    const denied=()=>{throw Error("storage denied");};
+    const f=await sortingPage(t,"myartists",{artists:[{id:"1",title:"Z"},{id:"2",title:"A",added_at:"invalid"}]},
+        null,{getItem:denied,setItem:denied});
+    assert.deepEqual(f.names(),["Z","A"]);
+    f.sort().radios[1].click();
+    assert.deepEqual(f.names(),["A","Z"]);
+    assert.deepEqual(f.sort().selected,["title"]);
+});
 
 test("verified visible tracks use the ordinary count and play action with either host version",async()=>{
     for (const diagnostics of [{page:0},{reported_total:68,page:2,cause:"empty_after_retry"}]) {

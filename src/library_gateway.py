@@ -97,6 +97,16 @@ def _artwork(item, *keys, wide=False):
     return ""
 
 
+def _playlist_details(row, owner):
+    item = row["playlist"]
+    # playlist_and_favorite_playlists puts the collection date on the wrapper.
+    added = row.get("created")
+    if added is None and owner:
+        added = item.get("createdAt") or item.get("created")
+    return {**_details("playlist", item), "added_at": added,
+            "last_updated": item.get("lastUpdated")}
+
+
 def _details(kind, item):
     """Only display metadata already present in this verified collection row."""
     if kind == "playlist":
@@ -260,7 +270,15 @@ class _Read:
             reason = "availability_unknown"
         else:
             # Later playlist occurrences may omit fields from this same read.
-            self.display.setdefault((kind, item_id), {}).update(_details(kind, item))
+            details = self.display.setdefault((kind, item_id), {})
+            details.update(_details(kind, item))
+            if not key:
+                if "item" in row:
+                    details["added_at"] = row.get("created")
+                if kind == "album":
+                    details["release_date"] = item.get("releaseDate")
+                if kind == "track" and isinstance(item.get("album"), dict):
+                    details["album"] = item["album"].get("title")
             return item_id
         self.issues.append(Issue(kind, item_id, reason, key, position, reason == "unavailable"))
         return "" if not key and reason == "unsupported_type" else item_id
@@ -287,9 +305,8 @@ class _Read:
             if not _uuid(uuid) or uuid in seen or not isinstance(data["title"], str):
                 raise _Failure("invalid_playlist")
             seen.add(uuid)
-            if artwork := _details("playlist", data):
-                self.display["playlist", uuid] = artwork
             owner = _owned(str(self.user.id), (data.get("creator") or {}).get("id"), data.get("type"))
+            self.display["playlist", uuid] = _playlist_details(row, owner)
             if owner is None:
                 self.issues.append(Issue("playlist", uuid, "missing_creator", uuid))
             counts = _counts(data)
@@ -407,7 +424,7 @@ class _ShelfRead(_Read):
                     owner = _owned(str(self.user.id), (data.get("creator") or {}).get("id"), data.get("type"))
                     self.counts[uuid] = _counts(data)
                     playlists[uuid] = Playlist(uuid, data["title"], uuid=uuid, owned=owner)
-                    self.display["playlist", uuid] = _details("playlist", data)
+                    self.display["playlist", uuid] = _playlist_details(row, owner)
                 elif shelf == "playlist":
                     item = self.item(row, key=key, position=len(tracks) + 1)
                     if not item:

@@ -1,6 +1,7 @@
 """Sanitize provider metadata and retain only labels for visible collection rows."""
 
 import re
+from datetime import datetime
 
 from backend.tidal import TidalBackend
 from library_snapshot import Issue, Snapshot, _FAVORITES, valid_display_text
@@ -73,6 +74,27 @@ def _display_fields(kind, value):
     return fields
 
 
+def _sort_fields(kind, raw):
+    if not isinstance(raw, dict):
+        return {}
+    fields = {}
+    if kind == "track" and valid_display_text(title := raw.get("album")) and len(title) <= 512:
+        fields["album"] = title.strip()
+    dates = {"album": ("release_date",), "playlist": ("last_updated",)}
+    for key in ("added_at", *dates.get(kind, ())):
+        value = raw.get(key)
+        if not isinstance(value, str) or not re.fullmatch(
+                r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+                r"(?:[.][0-9]{1,9})?(?:Z|[+-][0-9]{2}:?[0-5][0-9]))?", value):
+            continue
+        try:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        fields[key] = value
+    return fields
+
+
 def display_for(source, labels, previous):
     """Keep known display fields only while the corresponding provider ID is present."""
     keys = {(name[:-1], item) for name in _FAVORITES for item in getattr(source, name)}
@@ -88,9 +110,11 @@ def display_for(source, labels, previous):
         # Square and wide artwork are variants of one playlist image. Use
         # the previous pair only when this read provided no valid variant.
         if key in previous and not (key[0] == "playlist" and fields):
-            fields = {**previous[key], **fields}
+            fields = {**_display_fields(key[0], previous[key]), **fields}
             if isinstance(raw, dict) and "quality" in raw and raw["quality"] is None:
                 fields.pop("quality", None)
+        # Sorting describes this read only. Never inherit an old membership date.
+        fields.update(_sort_fields(key[0], raw))
         if fields:
             result[key] = fields
     return result

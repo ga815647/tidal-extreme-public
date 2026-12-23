@@ -1,4 +1,4 @@
-import {tr} from "./language.js?v=1";
+import {language, tr} from "./language.js?v=1";
 import { numericId } from "./catalog.js?v=9";
 
 function node(tag, style, text) {
@@ -77,6 +77,37 @@ const credited = (item,query) => named(item,query) || fold(item.artist).includes
 const collectionShelves = [["mysongs",tr("歌曲", "Tracks"),"tracks"],["myalbums",tr("專輯", "Albums"),"albums"],
     ["myartists",labels.artist,"artists"],["myplaylists",tr("歌單", "Playlists"),"playlists"]];
 
+const added = ["added",tr("加入日期","Date added")];
+const byName = label => ["title",tr(label,"Alphabetical")];
+const byArtist = ["artist",tr("歌手","Artist")];
+const sortOptions = {
+    mysongs:[added,byName("歌名"),["album",tr("專輯","Album")],byArtist],
+    myalbums:[added,byName("專輯名稱"),byArtist,["release",tr("發行日期","Release date")]],
+    myartists:[added,byName("歌手名稱")],
+    myplaylists:[added,["modified",tr("修改日期","Date modified")],byName("歌單名稱")]
+};
+const sortKey = shelf => "extreme.collection.sort." + shelf;
+const names = new Intl.Collator(language,{sensitivity:"base",numeric:true});
+function sortedRows(items,shelf,choice) {
+    const date = {added:"added_at",modified:"last_updated",release:"release_date"}[choice];
+    function value(row) {
+        if (date) {
+            const raw = row[date];
+            const stamp = typeof raw === "string" ? Date.parse(raw) : NaN;
+            return Number.isFinite(stamp) ? stamp : null;
+        }
+        const name = choice === "title" ? row.title || row.name : row[choice];
+        return typeof name === "string" && name.trim() || null;
+    }
+    const rows = items.map(row=>({row,key:value(row)}));
+    rows.sort(({key:a},{key:b})=>{
+        if (a === null || b === null) return (a === null) - (b === null);
+        return date ? b-a : names.compare(a,b);
+    });
+    // Play all and row taps must share contiguous positions after search and sort.
+    return rows.map(({row},originalIndex)=>shelf === "mysongs" ? {...row,originalIndex} : row);
+}
+
 // Unread or failed categories have no search count. Never report a false zero.
 function collectionMatches({items,library:{collection}},shelf,query) {
     const rows = [], counts = [];
@@ -92,9 +123,7 @@ function collectionMatches({items,library:{collection}},shelf,query) {
             if (!hits && !matches(item,query)) return;
             if (id === shelf) {
                 const row = items[index];
-                // A filtered favorites queue has its own contiguous positions.
-                rows.push(id === "mysongs" ? {...row,originalIndex:count} :
-                    hits ? {...row,hits} : row);
+                rows.push(hits ? {...row,hits} : row);
             }
             count++;
         });
@@ -322,6 +351,55 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             el.append(node("small", "", labels[type]));
         el.append(copy);
         return el;
+    }
+
+    const sortChoices = new Map();
+    function sortChoice(shelf) {
+        if (!sortChoices.has(shelf)) {
+            let saved;
+            try { saved = localStorage.getItem(sortKey(shelf)); } catch {}
+            sortChoices.set(shelf,sortOptions[shelf].some(([key])=>key === saved) ? saved : "added");
+        }
+        return sortChoices.get(shelf);
+    }
+
+    function collectionSort() {
+        const label = tr("排序","Sort");
+        const dialog = node("dialog","b-sort-dialog");
+        dialog.setAttribute("aria-label",label);
+        dialog.addEventListener("keydown",event=>{
+            if (event.key === "Escape") event.stopPropagation();
+        });
+        function open() {
+            if (!current()) return;
+            const shelf = route.shelf;
+            const selected = sortChoice(shelf);
+            dialog.replaceChildren(node("h2","",tr("排序方式","Sort by")));
+            for (const [key,text] of sortOptions[shelf]) {
+                const option = node("label","",text);
+                const radio = node("input");
+                radio.type = "radio";
+                radio.name = "collection-sort";
+                radio.value = key;
+                radio.checked = radio.autofocus = key === selected;
+                radio.addEventListener("click",()=>{
+                    dialog.close();
+                    if (!current() || shelf !== route.shelf || key === selected) return;
+                    sortChoices.set(shelf,key);
+                    try { localStorage.setItem(sortKey(shelf),key); } catch {}
+                    route.scrollTop = root.scrollTop = 0;
+                    route.focusKey = null;
+                    if (shelfData) render(shelfData);
+                });
+                option.append(radio);
+                dialog.append(option);
+            }
+            dialog.append(button(tr("取消","Cancel"),()=>dialog.close(),"b-cancel"));
+            dialog.showModal();
+        }
+        const control = button(label,open,"b-sort","");
+        control.setAttribute("aria-haspopup","dialog");
+        top.append(control,dialog);
     }
 
     function collectionHeader() {
@@ -643,7 +721,8 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
                 tr("搜尋歌單名稱，曲目僅限已開啟的歌單。", "Search includes playlist names and tracks from opened playlists only.")));
             const query = fold(localSearch?.text);
             const results = query && collectionMatches(data,route.shelf,query);
-            const rows = results ? results.rows : items;
+            const rows = library?.enabled() ?
+                sortedRows(results ? results.rows : items,route.shelf,sortChoice(route.shelf)) : items;
             const songs = route.shelf === "mysongs", albums = route.shelf === "myalbums";
             const artists = route.shelf === "myartists";
             const incomplete = (snapshot?.shelf_complete ?? snapshot?.collection_complete) === false;
@@ -844,7 +923,10 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         }
     });
     if (kind === "collection") {
-        if (library?.enabled()) collectionHeader();
+        if (library?.enabled()) {
+            collectionHeader();
+            collectionSort();
+        }
         collectionTabs();
     }
     if (kind === "search") search();

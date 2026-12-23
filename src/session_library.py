@@ -145,8 +145,14 @@ def _collection(snapshot, display):
 
     def playlist(p):
         tracks = [dict(row("track", item), position=n) for n, item in enumerate(p.tracks, 1)]
+        for track in tracks:
+            track.pop("added_at", None)
+            track.pop("album", None)
         result = dict(_summary(p), tracks=tracks)
         artwork = display.get(("playlist", p.uuid), {})
+        for field in ("added_at", "last_updated"):
+            if field in artwork:
+                result[field] = artwork[field]
         square = artwork.get("cover_id")
         wide = artwork.get("wide_id")
         if square or wide:
@@ -321,6 +327,11 @@ class SessionLibrary:
         return dict(ids, collection_complete=complete)
 
     def _online_edit(self, result, op):
+        # An edit receipt does not tell us a new provider timestamp.
+        if op.kind == "playlist":
+            self.display.get(("playlist", op.remote_uuid), {}).pop("last_updated", None)
+        elif op.action == "remove":
+            self.display.get((op.kind, op.id), {}).pop("added_at", None)
         if not self._online_loaded and op.kind in _KINDS:
             key = {(op.kind, op.id)}
             self._known_absent = (self._known_absent | key if op.action == "remove"
@@ -521,7 +532,7 @@ class SessionLibrary:
                 result = _without_playlist(self.online if scoped else source, op.id)
                 self._opened.pop(op.id, None)
                 self._directory.pop(op.id, None)
-                self.display = display_for(result, {}, self.display)
+                self.display = display_for(result, self.display, {})
         elif kind == "playlist":
             playlist = op.playlist
             if not local:

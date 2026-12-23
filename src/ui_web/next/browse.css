@@ -99,6 +99,41 @@
 .b-head .b-search input { height:44px }
 .next-browse .b-find { display:flex; align-items:center; justify-content:center; margin-block:-8px }
 .b-find .b-lens { margin:0 3px 3px 0 }
+.next-browse .b-sort { display:grid; place-items:center; margin-block:-8px }
+.b-sort::before {
+    content:"";
+    width:22px;
+    height:16px;
+    background:linear-gradient(currentColor 0 0) top left / 100% 2px,
+               linear-gradient(currentColor 0 0) center left / 70% 2px,
+               linear-gradient(currentColor 0 0) bottom left / 40% 2px;
+    background-repeat:no-repeat;
+}
+.b-sort-dialog {
+    margin:auto;
+    width:min(360px,90vw);
+    max-height:90dvh;
+    padding:20px 22px 10px;
+    border:1px solid #424348;
+    border-radius:16px;
+    color:inherit;
+    background:#1a1b1f;
+    overscroll-behavior:contain;
+}
+.b-sort-dialog::backdrop { background:rgb(0 0 0 / .73) }
+.b-sort-dialog label { display:flex; align-items:center; justify-content:space-between; cursor:pointer; min-height:52px }
+.b-sort-dialog label:has(:checked) { color:var(--accent) }
+.b-sort-dialog input { cursor:pointer; width:21px; height:21px; accent-color:var(--accent) }
+.b-sort-dialog input:focus-visible { outline-offset:3px }
+.b-sort-dialog .b-cancel { width:100%; border-top:1px solid var(--divider); margin-top:8px }
+@media (max-width:380px) {
+    .b-head:has(.b-sort) { gap:.25rem }
+    .b-head:has(.b-sort) > h2 { font-size:1.05rem }
+    .b-head:has(.b-sort) > small { flex:0 1 auto; font-size:.8rem }
+}
+@media (forced-colors:active) {
+    .b-sort::before { forced-color-adjust:none; color:ButtonText }
+}
 .next-browse .b-cancel { color:var(--accent) }
 @media (forced-colors:active) {
     .b-search:focus-within { border-color:Highlight }
