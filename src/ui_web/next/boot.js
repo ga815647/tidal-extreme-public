@@ -44,41 +44,51 @@ export function createRoutes(history,render) {
     const current = () => stack[index];
     history.replaceState({generation,index},"");
 
+    function align(base) {
+        // Render immediately, but do not write a new branch over an in-flight
+        // traversal. Keep its earliest logical parent until the cursor arrives.
+        const state = history.state;
+        if (pending) {
+            base = Math.min(base,pending.base);
+            if (state?.generation === generation && state.index === pending.from) {
+                pending.base = base;
+                return;
+            }
+            // Some embedded browsers move the cursor without sending popstate.
+            pending = undefined;
+        }
+        if (state?.generation !== generation) history.replaceState({generation,index:base},"");
+        else if (state.index > base) {
+            pending = {from:state.index,to:base,base};
+            if (state.index === base+1) history.back();
+            else history.go(base-state.index);
+            return;
+        }
+        for (let i=base+1; i<=index; i++) history.pushState({generation,index:i},"");
+    }
     function push(route) {
         const previous = current();
         if (!route.refresh) {
-            pending = undefined;
-            if (history.state?.generation !== generation || history.state.index !== index)
-                history.replaceState({generation,index},"");
             index++;
             stack.length = index;
-            history.pushState({generation,index},"");
+            align(index-1);
         }
         stack[index] = route;
         render(route.refresh ? null : previous);
-    }
-    function align() {
-        // A rapid second Back can precede the first browser traversal.
-        // Serialize traversals, but never wait for one to update the screen.
-        const state = history.state;
-        if (state?.generation !== generation || state.index <= index || pending === state.index) return;
-        pending = state.index;
-        if (state.index === index+1) history.back();
-        else history.go(index-state.index);
     }
     function back(target = index-1) {
         if (target < 0 || target >= index) return;
         const previous = current();
         index = target;
         render(previous,true);
-        align();
+        align(index);
     }
     function pop(state) {
         const same = state?.generation === generation && stack[state.index];
         const next = same ? state.index : 0;
-        const catchingUp = same && pending !== undefined && next < pending && next > index;
+        const traversal = pending;
         pending = undefined;
-        if (catchingUp) return align();
+        if (same && traversal?.to === next) return align(traversal.base);
         if (next === index) return;
         const previous = current(), reverse = next < index;
         index = next;

@@ -67,3 +67,42 @@ test("filtered collection and search keep their own scroll positions and stale a
     other.routes.pop(entries[1]);
     assert.equal(other.routes.current().kind,"now");
 });
+
+test("a new detail pushed before delayed Back survives the acknowledgement and native navigation",()=>{
+    const {routes,travel,entries,views}=fixture();
+    const artist={kind:"artist",id:"5"}, replacement={kind:"album",id:"9"};
+    routes.push(artist);
+    routes.push({kind:"album",id:"8"});
+    routes.back();
+    routes.push(replacement);
+    assert.equal(routes.current(),replacement);
+    travel();
+    assert.equal(routes.current(),replacement);
+    assert.deepEqual(views,["artist","album","artist","album"]);
+    assert.deepEqual(entries.map(e=>e.index),[0,1,2]);
+    travel(-1);
+    assert.equal(routes.current(),artist);
+    travel(1);
+    assert.equal(routes.current(),replacement);
+    travel(-1);
+    travel(-1);
+    assert.equal(routes.current().kind,"now");
+});
+
+test("two rapid backs then a new branch synchronize from the earliest logical parent",()=>{
+    const {routes,travel,entries}=fixture();
+    routes.push({kind:"artist"});
+    routes.push({kind:"album"});
+    routes.back();
+    routes.back();
+    routes.push({kind:"search"});
+    routes.push({kind:"playlist"});
+    travel();
+    travel();
+    assert.equal(routes.current().kind,"playlist");
+    assert.deepEqual(entries.map(e=>e.index),[0,1,2]);
+    travel(-1);
+    assert.equal(routes.current().kind,"search");
+    travel(-1);
+    assert.equal(routes.current().kind,"now");
+});
