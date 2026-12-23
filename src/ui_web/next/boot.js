@@ -84,11 +84,13 @@ export function createRoutes(history,render) {
         align(index);
     }
     function pop(state) {
-        const same = state?.generation === generation && stack[state.index];
-        const next = same ? state.index : 0;
         const traversal = pending;
         pending = undefined;
-        if (same && traversal?.to === next) return align(traversal.base);
+        // A new branch may have truncated the acknowledged index already.
+        const ours = state?.generation === generation;
+        if (ours && traversal && traversal.to === state.index) return align(traversal.base);
+        const same = ours && stack[state.index];
+        const next = same ? state.index : 0;
         if (next === index) return;
         const previous = current(), reverse = next < index;
         index = next;

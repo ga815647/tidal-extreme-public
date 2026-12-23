@@ -106,3 +106,24 @@ test("two rapid backs then a new branch synchronize from the earliest logical pa
     travel(-1);
     assert.equal(routes.current().kind,"now");
 });
+
+test("a delayed traversal to a truncated index keeps the new one-level branch",()=>{
+    const {routes,travel,entries}=fixture();
+    routes.push({kind:"search"});
+    routes.push({kind:"artist"});
+    routes.push({kind:"album"});
+    routes.back();
+    routes.back();
+    routes.back();
+    const replacement={kind:"collection"};
+    routes.push(replacement);
+    travel();
+    assert.equal(routes.current(),replacement);
+    travel();
+    assert.equal(routes.current(),replacement);
+    assert.deepEqual(entries.map(e=>e.index),[0,1]);
+    travel(-1);
+    assert.equal(routes.current().kind,"now");
+    travel(1);
+    assert.equal(routes.current(),replacement);
+});
