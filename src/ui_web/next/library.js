@@ -287,8 +287,12 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
         const reads = ["mysongs","myalbums","myartists"].map(tab=>readShelf(null,tab,null,null,job));
         const results = await Promise.allSettled(reads);
         if (owner !== session || state?.status !== "off_confirmed") return;
-        const updated = results.map(r=>r.value).filter(body=>body?.shelf_complete && sameVersion(body,state));
-        if (updated.length) for (const listener of listeners) listener(updated);
+        // A later foreground can replace one shelf while sharing another
+        // pending request, without changing the local edit revision.
+        const isCurrent = body => owner === session && body?.shelf_complete &&
+            shelves.get(body.shelf)?.body === body && sameVersion(body,state);
+        const updated = results.map(r=>r.value).filter(isCurrent);
+        if (updated.length) for (const listener of listeners) listener(updated,isCurrent);
     }
     async function readShelf(job, tab, key, signal, refresh) {
         const shelf = key ? "playlist" : shelfNames[tab];

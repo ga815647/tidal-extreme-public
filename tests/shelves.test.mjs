@@ -494,3 +494,38 @@ test("late playlist search fills its count without undoing newer same-revision f
     assert.equal(root.scrollTop,89);
     dispose();
 });
+
+test("overlapping foreground reads sharing delayed tracks cannot revive removed album matches",async()=>{
+    const f=fixture(),root=browseRoot(),wait=Promise.withResolvers();
+    const route={kind:"collection",shelf:"myalbums",collectionSearch:{scope:f.library.scope(),text:"match"}};
+    let albums=[{id:"8",title:"Match A"},{id:"9",title:"Match B"}], delay=false;
+    f.setChange(data=>{
+        if (data.shelf==="tracks" && delay) return wait.promise.then(()=>({...data,
+            collection:{tracks:[{id:"5",title:"Match shared"}]}}));
+        if (data.shelf==="albums") return {...data,collection:{albums}};
+        return data;
+    });
+    await f.library.foreground({});
+    await f.library.enterCollection();
+    const dispose=mountBrowse(root,{route,catalog:f.catalog,library:f.library});
+    await tick();
+    const count=shelf=>descendants(root).find(x=>x.id==="matches-"+shelf).textContent;
+    assert.equal(count("myalbums"),2);
+    delay=true;
+    f.library.background();
+    const first=f.library.foreground({});
+    await tick();
+    albums=[];
+    f.library.background();
+    const second=f.library.foreground({});
+    await tick();
+    assert.equal(f.calls.filter(x=>x.shelf==="tracks").length,2);
+    assert.equal(f.calls.filter(x=>x.shelf==="albums").length,3);
+    wait.resolve();
+    await Promise.all([first,second]);
+    await tick();
+    assert.equal(count("myalbums"),0);
+    assert.equal(count("mysongs"),1);
+    assert.equal(descendants(root).filter(x=>x.tag==="strong").length,0);
+    dispose();
+});

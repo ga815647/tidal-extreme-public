@@ -929,16 +929,20 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             collectionSort();
         }
         collectionTabs();
-        unsubscribe = library?.onFavorites?.(async updates=>{
+        unsubscribe = library?.onFavorites?.(async (updates,isCurrent)=>{
             // Reuse the mounted search input and playlist results. Only the
             // currently visible favorite shelf needs its catalog rows rebuilt.
             const active = shelfData, shelf = active?.library?.shelf;
             if (!shelf || !current()) return;
             const updated = updates.some(body=>body.shelf === shelf);
             if (!updated && !localSearch) return;
-            const data = updated ? await catalog.read(route,controller.signal).catch(()=>null) : active;
-            if (!data || !current() || shelfData !== active) return;
-            const collection = Object.assign({},active.library.collection,...updates.map(body=>body.collection));
+            const {signal} = controller;
+            const data = updated ? await catalog.read(route,signal).catch(()=>null) : active;
+            if (!data || !current() || signal.aborted || updated && !isCurrent(data.library)) return;
+            // A different shelf may have refreshed during the catalog read.
+            // Match the active search rows to the exact array used for items.
+            const collection = Object.assign({},shelfData.library.collection,
+                ...updates.filter(isCurrent).map(body=>body.collection),{[shelf]:data.library.collection[shelf]});
             route.scrollTop = root.scrollTop;
             render({...data,library:{...data.library,collection}});
         });
