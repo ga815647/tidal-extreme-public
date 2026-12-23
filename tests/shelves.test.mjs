@@ -433,3 +433,30 @@ test("a foreground receipt updates mounted search rows in place and retains scro
     assert.equal(f.calls.filter(x=>x.shelf==="playlists").length,1);
     dispose();
 });
+
+test("a shelf finishing during foreground status inspection is only read once",async()=>{
+    const f=fixture(), status=Promise.withResolvers(), tracks=Promise.withResolvers();
+    await f.library.enterCollection();
+    f.setChange(data=>(data.shelf ? tracks : status).promise.then(()=>data));
+    const read=f.read("mysongs");
+    await tick();
+    const refresh=f.library.foreground({});
+    tracks.resolve();
+    await read;
+    status.resolve();
+    await refresh;
+    await f.read("mysongs");
+    assert.equal(f.calls.filter(x=>x.shelf==="tracks").length,1);
+});
+
+test("a confirmed removal patches a refreshed shelf without asking a lagging provider to undo it",async()=>{
+    const f=fixture();
+    await f.library.foreground({});
+    await f.library.enterCollection();
+    assert.equal((await f.read("mysongs")).items.length,1);
+    await f.library.edit({type:"track",id:"1",favorite:false});
+    f.setChange(data=>({...data,revision:1}));
+    assert.equal((await f.read("mysongs")).items.length,0);
+    assert.equal((await f.read("myalbums")).items.length,1);
+    assert.equal(f.calls.filter(x=>x.shelf).length,3);
+});

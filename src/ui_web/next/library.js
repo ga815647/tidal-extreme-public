@@ -121,6 +121,29 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
         if (!response.ok || body?.ok !== true) throw Error(custom?.errors?.[response.status] || body?.error || "request_failed");
         return body;
     }
+    function advanceShelves(body,change) {
+        // A single acknowledged edit leaves the other favorite shelves intact.
+        // A newly added ID still needs metadata before it can be listed.
+        const own = change && body.revision === state.revision+1 && body.mode === state.mode &&
+            state.status === "off_confirmed" && body.status === state.status;
+        for (const [shelf,cached] of shelves) {
+            if (!own || !cached.foreground) {
+                shelves.delete(shelf);
+                continue;
+            }
+            const prior = cached.body;
+            let rows = prior.collection[shelf];
+            if (shelf === change.type+"s") {
+                const matches = row=>String(row.id) === change.id;
+                if (change.favorite && !rows.some(matches)) {
+                    shelves.delete(shelf);
+                    continue;
+                }
+                if (!change.favorite) rows = rows.filter(row=>!matches(row));
+            }
+            cached.body = {...prior,revision:body.revision,collection:{[shelf]:rows}};
+        }
+    }
     function commit(body,kind,change) {
         if (!body.account || !body.owner || !Number.isSafeInteger(body.revision) ||
             host().logged && host().account !== body.account ||
@@ -129,7 +152,7 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
             state && !same(body,state)) throw changed();
         const older = state && body.revision < state.revision;
         if (!older && state && !sameVersion(state,body)) {
-            shelves.clear();
+            advanceShelves(body,change);
             opened.clear();
         }
         if (body.collection) {
@@ -247,9 +270,10 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
             !host().libraryOwner || !host().canStart || !canPlay()) return;
         if (inspecting) return;
         const owner = session;
-        const job = inspecting = inspect();
+        // Include reads that finish while we obtain the owner's revision.
+        const job = inspecting = new Map(pendingShelves);
         try {
-            await job;
+            await inspect();
         } catch {
             // Leave the last same-owner image intact. Never poll on song changes.
             return;
@@ -260,13 +284,13 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
             }
         }
         if (session !== owner || blocked || !available()) return;
-        const reads = ["mysongs","myalbums","myartists"].map(tab=>readShelf(null,tab,null,null,true));
+        const reads = ["mysongs","myalbums","myartists"].map(tab=>readShelf(null,tab,null,null,job));
         const results = await Promise.allSettled(reads);
         if (owner !== session || state?.status !== "off_confirmed") return;
         const updated = results.map(r=>r.value).filter(body=>body?.shelf_complete && sameVersion(body,state));
         if (updated.length) for (const listener of listeners) listener(updated);
     }
-    async function readShelf(job, tab, key, signal, refresh = false) {
+    async function readShelf(job, tab, key, signal, refresh) {
         const shelf = key ? "playlist" : shelfNames[tab];
         if (!shelf || typeof shelf !== "string") throw Error("invalid_request");
         const favorite = !["playlists","playlist"].includes(shelf);
@@ -276,15 +300,21 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
         if (!current()) throw changed();
         if (key) opened.delete(key);
         if (favorite && !refresh && prior?.foreground) return prior.body;
-        let pending = pendingShelves.get(shelf);
+        let pending = pendingShelves.get(shelf) || refresh?.get(shelf);
         if (!pending || !sameVersion(info,pending.info)) {
             // A page can leave while a controller still needs the same result.
             const read = send({action:"shelf",shelf,revision:info.revision,...(key && {key})},
                 null,endpoint,favorite ? undefined : signal);
             pending = {info,read};
-            if (favorite) pendingShelves.set(shelf,pending);
+            if (favorite) {
+                pendingShelves.set(shelf,pending);
+                inspecting?.set(shelf,pending);
+            }
         }
-        if (refresh) pending.foreground = true;
+        if (refresh) {
+            pending.foreground = true;
+            if (prior && pending.published === prior.body) prior.foreground = true;
+        }
         let body;
         try {
             body = await pending.read;

@@ -202,6 +202,13 @@ class Shelves(unittest.TestCase):
             self.assertEqual(self.post(action="edit", type="track", id="5", favorite=favorite)[0], 200)
             self.assertEqual(self.library.favorite_ids()["track_ids"], ["5"] if favorite else [])
 
+    def test_official_addition_retires_previous_negative_receipt(self):
+        self.assertEqual(self.post(action="edit", type="track", id="5", favorite=False)[0], 200)
+        self.read("tracks")
+        ids = self.library.favorite_ids()
+        self.assertIn("5", ids["track_ids"])
+        self.assertNotIn({"type": "track", "id": "5"}, ids.get("known_absent", []))
+
     def test_favorites_ignore_overstated_counts_only_for_browsing(self):
         self.rows["favorites/tracks"] = [song(n) for n in range(1, 68)]
         self.change = lambda path, start, data: data.update(totalNumberOfItems=680, _etag="")

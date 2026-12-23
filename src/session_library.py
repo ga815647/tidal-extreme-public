@@ -423,7 +423,9 @@ class SessionLibrary:
                     row["ticket"] = ticket
             field = "playlists" if name == "playlist" else name
             if favorite and not reason:
-                self._favorite_shelves[name[:-1]] = getattr(source, name)
+                kind = name[:-1]
+                self._favorite_shelves[kind] = getattr(source, name)
+                self._known_absent = frozenset(pair for pair in self._known_absent if pair[0] != kind)
             return dict(self._status(), shelf=name, shelf_complete=not reason, collection_complete=False,
                         collection={field: rows[field]}, issues=[asdict(i) for i in source.issues],
                         **detail)
