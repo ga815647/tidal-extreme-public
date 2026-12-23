@@ -1,0 +1,199 @@
+"""Offline Session Host requests through the SDK against a synthetic transport."""
+import json
+from pathlib import Path
+import sys
+from threading import Event, Lock
+from types import SimpleNamespace as NS
+import unittest
+from urllib.parse import urlsplit
+
+import requests
+import tidalapi
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from backend.tidal import TidalBackend
+from session_library import SessionLibrary, PATH
+
+
+def song(i):
+    return {"type": "track", "item": {"id": i, "title": "Song", "streamReady": True}}
+
+
+class Shelves(unittest.TestCase):
+    def setUp(self):
+        backend = TidalBackend.__new__(TidalBackend)
+        session = backend.session = tidalapi.Session()
+        session.request_session = self
+        session.country_code = "TW"
+        backend.user = session.user = tidalapi.LoggedInUser(session, 71)
+        remote = NS(_epoch="e", _io=NS(backend=backend, _scope=NS(account="71", market="TW")))
+        app = NS(backend=backend)
+        main = NS(APP_INSTANCE=app, _tidal_library_account_marker=lambda: "a",
+                  invalidate_deleted_playlist=lambda *args, **kwargs: None, cache_invalidate=lambda key: None)
+        app.session_host = NS(main=main, remote=remote, stopping=Event(),
+                              settings=NS(library=Lock(), authorized=lambda: True))
+        self.library = SessionLibrary(app.session_host, None)
+        self.calls = []
+        self.playlist = dict(uuid="p", numberOfTracks=2, numberOfVideos=0, title="List", type="USER",
+                             creator={"id": 71}, duration=1, description="", image=None, squareImage=None,
+                             promotedArtists=[], lastUpdated="2026-01-01T00:00:00Z")
+        self.rows = {"favorites/tracks": [song(i) for i in range(1, 104)],
+                     "favorites/albums": [{"item": {"id": 7, "streamReady": True}}],
+                     "favorites/artists": [{"item": {"id": 8, "name": "Singer"}}],
+                     "playlistsAndFavoritePlaylists": [{"playlist": self.playlist}],
+                     "playlists/p/items": [song(5), song(5)]}
+        self.change = lambda path, offset, reply: None
+
+    def request(self, method, url, *, params, **kwargs):
+        path = urlsplit(url).path.split("/", 2)[-1].removeprefix("users/71/")
+        start = params.get("offset", 0)
+        self.calls.append((method, path, start))
+        response = requests.Response()
+        response.status_code = 200
+        response.headers["etag"] = "v1"
+        if method == "GET" and path in self.rows:
+            values = self.rows[path]
+            data = dict(offset=start, totalNumberOfItems=len(values), items=values[start:start+params["limit"]])
+        elif path == "playlists/p":
+            data = self.playlist
+        else:
+            raise AssertionError(path)
+        self.change(path, start, data)
+        response.status_code = data.pop("_status", 200)
+        response.headers["etag"] = data.pop("_etag", "v1")
+        response.json = lambda: data
+        return response
+
+    def post(self, **data):
+        return self.library.handle(NS(command="POST", path=PATH, _authorized=lambda: True,
+                                      read_object=lambda: {"owner": "e", "account": "a", **data}))
+
+    def read(self, shelf, **fields):
+        status, result = self.post(action="shelf", revision=self.library.revision, shelf=shelf, **fields)
+        self.assertEqual(status, 200, result)
+        self.assertFalse(result["collection_complete"])
+        return result
+
+    def test_provider_denial_never_returns_a_partial_collection(self):
+        self.change = lambda path, start, data: data.update(_status=401) if start else None
+        code, body = self.post(action="shelf", shelf="tracks", revision=0)
+        self.assertEqual((code, body), (409, {"ok": False, "error": "unauthorized"}))
+
+    def test_etag_change_keeps_only_previous_page(self):
+        self.change = lambda path, start, data: data.update(_etag="v2") if start else None
+        result = self.read("tracks")
+        self.assertEqual(result["reason"], "revision_changed")
+        self.assertFalse(result["shelf_complete"])
+        self.assertEqual(len(result["collection"]["tracks"]), 100)
+
+    def test_transient_provider_failure_retries_only_bad_page(self):
+        def fail(path, start, data):
+            if start and len(self.calls) == 2:
+                data["_status"] = 503
+        self.change = fail
+        self.assertTrue(self.read("tracks")["shelf_complete"])
+        self.assertEqual([n for _, _, n in self.calls], [0, 100, 100])
+
+    def test_silent_cap_and_strict_refresh(self):
+        self.change = lambda path, start, data: data.update(items=data["items"][:40])
+        result = self.read("tracks")
+        self.assertTrue(result["shelf_complete"])
+        self.assertEqual([v["id"] for v in result["collection"]["tracks"]], list(map(str, range(1, 104))))
+        self.assertEqual([n for _, _, n in self.calls], [0, 40, 80])
+        self.assertEqual(self.post(action="refresh")[1]["reason"], "incomplete_page")
+        self.assertFalse(self.library.favorite_ids()["collection_complete"])
+
+    def test_transient_gap_only_retries_failed_offset(self):
+        def gap(path, start, data):
+            if start == 100 and len(self.calls) == 2:
+                data["items"] = []
+        self.change = gap
+        self.assertTrue(self.read("tracks")["shelf_complete"])
+        self.assertEqual([n for _, _, n in self.calls], [0, 100, 100])
+
+    def test_incomplete_page_keeps_prefix_other_shelves_work(self):
+        self.change = lambda path, start, data: data.update(items=[]) if start else None
+        result = self.read("tracks")
+        self.assertEqual((result["shelf_complete"], result["page"], result["reason"]), (False, 2, "incomplete_page"))
+        self.assertEqual(len(result["collection"]["tracks"]), 100)
+        self.assertLessEqual(len(self.calls), 3)
+        self.assertEqual(self.read("albums")["collection"]["albums"][0]["id"], "7")
+        self.assertEqual(self.read("artists")["collection"]["artists"][0]["id"], "8")
+        self.assertTrue(self.library.can_start())
+
+    def test_count_drift_wrong_offset_and_repeated_rows_fail_closed(self):
+        for bad in (dict(totalNumberOfItems=100, items=[]), dict(offset=99), dict(items=[song(1)])):
+            self.change = lambda path, start, data: data.update(bad) if start else None
+            result = self.read("tracks")
+            self.assertFalse(result["shelf_complete"])
+            self.assertEqual(result["page"], 2)
+            self.assertEqual(len(result["collection"]["tracks"]), 100)
+
+    def test_no_private_error_and_no_false_empty(self):
+        def fail(*args):
+            raise RuntimeError("Private provider URL")
+        self.change = fail
+        result = self.read("artists")
+        self.assertNotIn("Private", json.dumps(result))
+        self.assertEqual((result["shelf_complete"], result["page"]), (False, 1))
+        self.change = lambda *args: None
+        self.rows["favorites/artists"].clear()
+        self.assertTrue(self.read("artists")["shelf_complete"])
+
+    def test_directory_then_detail_positions_and_scoped_delete(self):
+        directory = self.read("playlists")
+        self.assertEqual(self.calls, [("GET", "playlistsAndFavoritePlaylists", 0)])
+        entry, = directory["collection"]["playlists"]
+        self.assertNotIn("tracks", entry)
+        self.assertEqual(entry["count"], 2)
+        data = self.read("playlist", key=entry["key"])
+        self.assertEqual(self.calls[-1], ("GET", "playlists/p/items", 0))
+        detail, = data["collection"]["playlists"]
+        self.assertEqual([(t["id"], t["position"]) for t in detail["tracks"]], [("5", 1), ("5", 2)])
+        edit = dict(action="edit", type="playlist", key="p", op="delete", confirm=True,
+                    revision=data["revision"])
+        self.assertNotEqual(self.post(**edit, ticket="wrong")[0], 200)
+        self.assertFalse(any(method == "DELETE" for method, *_ in self.calls))
+        status, receipt = self.post(**edit, ticket=detail["ticket"])
+        self.assertEqual(status, 200, receipt)
+        self.assertEqual(receipt["removed_key"], "p")
+        self.assertFalse(receipt["collection_complete"])
+        self.assertEqual(self.calls[-1][:2], ("DELETE", "playlists/p"))
+
+    def test_late_detail_cannot_replace_a_newer_request(self):
+        self.read("playlists")
+        def overlap(path, start, data):
+            self.change = lambda *args: None
+            self.newer = self.read("playlist", key="p")
+        self.change = overlap
+        code, result = self.post(action="shelf", shelf="playlist", key="p", revision=0)
+        self.assertEqual((code, result.get("error")), (409, "stale_revision"))
+        self.assertIn("ticket", self.newer["collection"]["playlists"][0])
+
+    def test_failed_detail_retires_earlier_edit_ticket(self):
+        self.read("playlists")
+        ticket = self.read("playlist", key="p")["collection"]["playlists"][0]["ticket"]
+        self.change = lambda path, start, data: data.update(items=[])
+        self.assertFalse(self.read("playlist", key="p")["shelf_complete"])
+        self.assertEqual(self.post(action="edit", type="playlist", key="p", op="delete",
+                                   confirm=True, ticket=ticket, revision=0)[0], 409)
+        self.assertFalse(any(method == "DELETE" for method, *_ in self.calls))
+
+    def test_broken_detail_cannot_authorize_edit(self):
+        self.read("playlists")
+        self.change = lambda path, start, data: data.update(items=[])
+        detail = self.read("playlist", key="p")
+        self.assertFalse(detail["shelf_complete"])
+        self.assertNotIn("ticket", detail["collection"]["playlists"][0])
+        self.assertNotEqual(self.post(action="edit", type="playlist", key="p", op="delete",
+                                      confirm=True, revision=detail["revision"])[0], 200)
+        self.assertFalse(any(method == "DELETE" for method, *_ in self.calls))
+
+    def test_stale_owner_and_concurrent_edits(self):
+        self.assertEqual(self.post(action="shelf", shelf="tracks", revision=8)[0], 409)
+        self.assertEqual(self.post(action="shelf", shelf="playlist", revision=0, key="unknown")[0], 409)
+        self.assertEqual(self.calls, [])
+        self.change = lambda *args: setattr(self.library, "revision", 1)
+        self.assertEqual(self.post(action="shelf", shelf="albums", revision=0)[1].get("error"), "stale_revision")
+        self.change = lambda *args: setattr(self.library.host.remote, "_epoch", "next")
+        self.assertEqual(self.post(action="shelf", shelf="artists", revision=1)[1].get("error"), "account_changed")

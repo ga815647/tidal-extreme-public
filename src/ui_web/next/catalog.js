@@ -74,7 +74,7 @@ export function createCatalog({provider, account, radioVisible, library}) {
         if (radio && !radioEnabled()) return {items:[], hidden:true};
         if (playlist && !library?.enabled()) throw Error("account_changed");
         if (library?.enabled() && (kind === "collection" || playlist)) {
-            const data = await library.snapshot();
+            const data = await library.snapshot(shelf,playlist ? id : null,signal);
             check();
             return libraryRows(data,shelf,playlist ? id : null);
         }
@@ -160,7 +160,7 @@ export function createCatalog({provider, account, radioVisible, library}) {
     return {read, radioEnabled, account:() => value(account)};
 }
 
-// Session Host already read every shelf and playlist in this entry. Keep even
+// A scoped result contains only the requested collection rows. Keep even
 // repeated, unavailable positions so queue and edit indices stay one-based on wire.
 function libraryRows(data,shelf,key) {
     const {collection,issues=[],can_start:playable} = data;

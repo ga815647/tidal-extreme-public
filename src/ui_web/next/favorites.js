@@ -17,7 +17,7 @@ export function createFavorites({root,request,account,invalidate,library}) {
         const key=type+id;
         if (confirmed.has(key)) return confirmed.get(key);
         if (saved?.[type].has(id)) return true;
-        if (saved?.complete || saved?.absent?.has(key)) return false;
+        if (saved?.complete || saved?.checked?.has(type) || saved?.absent?.has(key)) return false;
     }
     function paint(el) {
         const {favorite:type,id}=el.dataset;
@@ -105,10 +105,24 @@ export function createFavorites({root,request,account,invalidate,library}) {
         confirmed.set(change.type+change.id,change.favorite);
         paintAll();
     }
-    function sync({account,collection}) {
+    function sync({account,collection,shelf,shelf_complete}) {
         if(!owner || account!==owner) return;
+        if(shelf && !["tracks","albums","artists"].includes(shelf)) return;
         reading?.abort();
         reading=null;
+        if(shelf) {
+            const type=shelf.slice(0,-1);
+            saved ??= {track:new Set(),album:new Set(),artist:new Set()};
+            saved.checked ??= new Set();
+            if(shelf_complete) {
+                saved[type]=new Set();
+                saved.checked.add(type);
+                for(const key of confirmed.keys()) if(key.startsWith(type)) confirmed.delete(key);
+            }
+            for(const item of collection[shelf]) saved[type].add(String(item.id));
+            paintAll();
+            return;
+        }
         confirmed.clear();
         saved=Object.fromEntries(["track","album","artist"].map(type=>
             [type,new Set(collection[type+"s"].map(item=>String(item.id)))]));

@@ -1,6 +1,6 @@
 import {tr} from "./language.js?v=1";
-// Library state lives only for this host session. Navigation starts a refresh,
-// never a shelf read, a redraw, a player event or a favorite acknowledgement.
+// Online browsing reads one shelf at a time. Only the full refresh path
+// can publish a complete collection for this host session.
 import {configureLibrary} from "./library-edition.js?v=1";
 
 const endpoint = "/api/settings/tidal-library";
@@ -29,6 +29,7 @@ function issueText(issue) {
     return [issue.playlist_key, issue.position && tr("第 ", "Track ")+issue.position+tr(" 首", ""),
         kinds[issue.kind], issue.id && "#"+issue.id, explain(issue.reason)].filter(Boolean).join(" · ");
 }
+const shelfNames = {mysongs:"tracks",myalbums:"albums",myartists:"artists",myplaylists:"playlists"};
 const same = (a,b) => a.account === b.account && a.owner === b.owner;
 const sameVersion = (a,b) => same(a,b) && a.mode === b.mode && a.revision === b.revision;
 const changed = () => Error("account_changed");
@@ -39,6 +40,7 @@ const stale = code => ["stale_revision","busy","account_changed","library_choice
 export function createLibrary({request,host,invalidate = ()=>{}}) {
     let session = new AbortController(), scope, state, image, entry, observed;
     const heartRevisions = new Map();
+    const shelves = new Map(), opened = new Map();
     const removing = new Set();
     let membershipRevision = -1;
     const enabled = () => host().enabled && (!!host().libraryStatus ||
@@ -49,6 +51,8 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
         session.abort();
         session = new AbortController();
         state = image = entry = undefined;
+        shelves.clear();
+        opened.clear();
         edition.reset?.();
         heartRevisions.clear();
         removing.clear();
@@ -86,11 +90,11 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
         invalidate(host().logged ? "logout" : "mode");
     }
 
-    async function send(payload, custom, path = endpoint) {
+    async function send(payload, custom, path = endpoint, pageSignal) {
         const {signal} = session;
         const identity = state && {account:state.account,owner:state.owner};
         if (payload && !identity) throw changed();
-        const options = {signal,cache:"no-store"};
+        const options = {signal:pageSignal ? AbortSignal.any([signal,pageSignal]) : signal,cache:"no-store"};
         if (custom) {
             path = custom.path;
             Object.assign(options,custom.options);
@@ -104,7 +108,7 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
             if (signal.aborted) throw changed();
             throw Error(error.name === "TimeoutError" ? "timeout" : "request_failed");
         }
-        if (signal.aborted || payload && (!state || !same(identity,state))) throw changed();
+        if (options.signal.aborted || payload && (!state || !same(identity,state))) throw changed();
         if (!response.ok || body?.ok !== true) throw Error(custom?.errors?.[response.status] || body?.error || "request_failed");
         return body;
     }
@@ -115,6 +119,10 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
             !host().logged && !["unbound","reauth_required","login_required"].includes(body.status) ||
             state && !same(body,state)) throw changed();
         const older = state && body.revision < state.revision;
+        if (!older && state && !sameVersion(state,body)) {
+            shelves.clear();
+            opened.clear();
+        }
         if (body.collection) {
             for (const key of ["tracks","albums","artists","playlists"]) {
                 if (!Array.isArray(body.collection[key])) throw Error("request_failed");
@@ -200,6 +208,7 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
         })();
         job.done = job.first.then(async info=>{
             if (entry !== job) return;
+            if (info.mode === "off" && state.status === "off_confirmed") return;
             const other = job.check?.info;
             if (!other || !sameVersion(info,other))
                 job.check = {info,response:post({action:"refresh"})};
@@ -220,19 +229,70 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
         }).finally(()=>{ job.check = job.fallback = undefined; });
         return job.done;
     }
-    async function snapshot() {
+    async function readShelf(job, tab, key, signal) {
+        const shelf = key ? "playlist" : shelfNames[tab];
+        if (!shelf || typeof shelf !== "string") throw Error("invalid_request");
+        const info = state, field = key ? "playlists" : shelf;
+        const prior = shelves.get(shelf);
+        const current = () => entry === job && !signal?.aborted && state && sameVersion(state,info) && available();
+        if (!current()) throw changed();
+        if (key) opened.delete(key);
+        let body;
+        try {
+            body = await send({action:"shelf",shelf,revision:info.revision,...(key && {key})},null,endpoint,signal);
+        } catch (error) {
+            if (!current()) throw changed();
+            if (error.message === "stale_revision") await inspect();
+            throw error;
+        }
+        if (!current() || !sameVersion(body,info) || body.shelf !== shelf || body.status !== "off_confirmed" ||
+            !body.can_start || body.collection_complete !== false || typeof body.shelf_complete !== "boolean" ||
+            !Array.isArray(body.collection?.[field]) || key && body.collection.playlists[0]?.key !== key)
+            throw changed();
+        if (key) {
+            if (body.shelf_complete) opened.set(key,body.collection.playlists[0]);
+        } else {
+            if (body.shelf_complete) shelves.set(shelf,{body});
+            else if (prior && sameVersion(prior.body,body) &&
+                ["read_failed","request_failed","incomplete_page","timeout","busy","rate_limited"].includes(body.reason) &&
+                prior.body.collection[field].length > body.collection[field].length)
+                body = {...prior.body,shelf_complete:false,reason:body.reason,page:body.page,previous:true};
+            invalidate("shelf",body);
+        }
+        return body;
+    }
+    async function searchShelves(active,signal) {
+        const job = entry, collection = {};
+        const results = await Promise.allSettled(Object.entries(shelfNames).map(([tab,name]) =>
+            active.shelf === name ? active : readShelf(job,tab,null,signal)));
+        if (signal.aborted || job !== entry || !state || !sameVersion(active,state)) throw changed();
+        for (const {value} of results) {
+            if (value?.shelf_complete) Object.assign(collection,value.collection);
+        }
+        if (collection.playlists) collection.playlists = collection.playlists.map(row=>{
+            const detail = opened.get(row.key);
+            return detail && detail.name === row.name && detail.tracks.length === row.count ?
+                {...row,tracks:detail.tracks} : row;
+        });
+        return collection;
+    }
+    async function snapshot(tab,key,signal) {
+        if ((!entry || entry.error) && host().libraryStatus === "off_confirmed") enterCollection();
         const job = entry;
         await job?.first;
         if (!job?.ram) await job?.done;
         if (entry !== job) throw changed();
+        if (job && !job.error && state?.mode === "off" && state.status === "off_confirmed")
+            return readShelf(job,tab,key,signal);
         if (!image || !available()) throw entry?.error || Error(available() ? "stale_revision" : "library_choice_required");
         // A successful edit remounts the shelf with a new image while this
         // same visit may still be waiting for a newer result from another phone.
         return job?.ram && job.check && image.mode === "sync" ? {...image,checked:false,checking:true} : image;
     }
     function artistArtwork(account,id) {
-        if (!enabled() || !image || image.account !== account) return;
-        const row = image.collection.artists.find(item=>item?.id === id ||
+        const source = shelves.get("artists")?.body || image;
+        if (!enabled() || !source || source.account !== account) return;
+        const row = source.collection.artists.find(item=>item?.id === id ||
             Number.isSafeInteger(item?.id) && String(item.id) === id);
         if (row && (!Object.hasOwn(row,"source") || row.source === "tidal")) return row.image_url || row.cover;
     }
@@ -250,7 +310,8 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
                 // reconcile an uncertain write, never an automatic retry.
                 const result = await send({...change,action:"edit"});
                 if (result.mode !== state.mode || result.revision <= revision ||
-                    result.collection_complete !== true || !Array.isArray(result.collection?.playlists) ||
+                    !(result.collection_complete === true || change.ticket && result.removed_key === key) ||
+                    !Array.isArray(result.collection?.playlists) ||
                     result.collection.playlists.some(p=>p.key === key)) throw Error("unconfirmed");
                 const latest = commit(result,"edit",change);
                 // A newer local image may already exist. The confirmed remote
@@ -269,7 +330,7 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
         const result = await post({...change,action:"edit"});
         commit(result,"edit",change);
     }
-    const api = {observe,enabled,canPlay,inspect,enterCollection,snapshot,edit,
+    const api = {observe,enabled,canPlay,inspect,enterCollection,snapshot,searchShelves,edit,
         explain,issueText,artistArtwork,current:()=>state,settled:()=>entry?.done,scope:()=>session.signal,released,dispose:reset,
         removing:key=>removing.has(key)};
     const edition = configureLibrary(api,{post,commit,endpoint});

@@ -1,5 +1,5 @@
 import {tr} from "./language.js?v=1";
-import { numericId } from "./catalog.js?v=8";
+import { numericId } from "./catalog.js?v=9";
 
 function node(tag, style, text) {
     const el = document.createElement(tag);
@@ -66,11 +66,14 @@ const credited = (item,query) => named(item,query) || fold(item.artist).includes
 const collectionShelves = [["mysongs",tr("歌曲", "Tracks"),"tracks"],["myalbums",tr("專輯", "Albums"),"albums"],
     ["myartists",labels.artist,"artists"],["myplaylists",tr("歌單", "Playlists"),"playlists"]];
 
-// The four arrays are already present in one RAM image. Only the active shelf
-// needs display rows. Its checked catalog items follow the snapshot's order.
+// Unread or failed categories have no search count. Never report a false zero.
 function collectionMatches({items,library:{collection}},shelf,query) {
     const rows = [], counts = [];
     for (const [id,,key] of collectionShelves) {
+        if (!collection[key]) {
+            counts.push("");
+            continue;
+        }
         const matches = id === "mysongs" || id === "myalbums" ? credited : named;
         let count = 0;
         collection[key].forEach((item,index)=>{
@@ -451,7 +454,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         const {owned,key,name} = playlist;
         const op = owned ? "delete" : "unfollow";
         const canRemove = kind === "playlist" && route.library && typeof owned === "boolean" &&
-            snapshot.can_start && ["ready","off_confirmed"].includes(snapshot.status) && snapshot.capabilities?.[op];
+            (!snapshot.shelf || playlist.ticket) && snapshot.can_start && ["ready","off_confirmed"].includes(snapshot.status) && snapshot.capabilities?.[op];
         if (!canRemove && !tracks) return;
         const scope = canRemove && library.scope();
         const slot = node("div","b-menu");
@@ -462,7 +465,8 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             removal = {text:owned ? tr("正在刪除歌單…", "Deleting playlist…") : tr("正在取消收藏…", "Removing from favorites…"),busy:true};
             message(removal.text,true);
             try {
-                await library.edit({type:"playlist",key,op,revision:snapshot.revision,...(owned && {confirm:true})});
+                await library.edit({type:"playlist",key,op,revision:snapshot.revision,
+                    ...(playlist.ticket && {ticket:playlist.ticket}),...(owned && {confirm:true})});
             } catch (error) {
                 if (!current() || scope.aborted) return;
                 removal = {text:library.explain(error.message)+tr(" 請重新進入收藏核對。", " Reopen your collection to check.")};
@@ -544,13 +548,14 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         // A refresh may remove the last song hit while the name still matches.
         const matches = found && (found.length || !named(data.playlist,query)) ? found : null;
         if (matches) {
-            count.textContent = matches.length+tr(" 首符合", item.hits === 1 ? " match" : " matches");
+            count.textContent = matches.length+tr(" 首符合", matches.length === 1 ? " match" : " matches");
             actions.append(button(tr("顯示全部", "Show all"),()=>{
                 delete route.collectionSearch;
                 route.scrollTop = 0;
                 render(data);
             }));
-        } else if (start) actions.append(button(tr("播放全部", "Play all"), () => play(start,items), "b-play"));
+        } else if (start) actions.append(button(data.library?.shelf_complete === false ?
+            tr("播放已載入的歌曲", "Play loaded tracks") : tr("播放全部", "Play all"), () => play(start,items), "b-play"));
         if (kind === "album" && favorites?.enabled()) actions.append(favorites.button("album",route.id));
         if (["album","playlist","mix"].includes(kind)) detailOptions(actions,data,start && items);
         if (artist && favorites?.enabled() && library?.enabled())
@@ -627,8 +632,11 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             const rows = results ? results.rows : items;
             const songs = route.shelf === "mysongs", albums = route.shelf === "myalbums";
             const artists = route.shelf === "myartists";
-            const incomplete = snapshot?.collection_complete === false;
-            shelfCounts.forEach((label,i)=>{ label.textContent = results && !incomplete ? results.counts[i] : ""; });
+            const incomplete = (snapshot?.shelf_complete ?? snapshot?.collection_complete) === false;
+            shelfCounts.forEach((label,i)=>{
+                label.textContent = results && !(incomplete && route.shelf === collectionShelves[i][0]) ?
+                    results.counts[i] : "";
+            });
             count.textContent = incomplete ? tr("數量未確認", "Count unknown") :
                 items.length + (songs ? tr(" 首", items.length === 1 ? " track" : " tracks") : albums ? tr(" 張", items.length === 1 ? " album" : " albums") : artists ? tr(" 位", items.length === 1 ? " artist" : " artists") : tr(" 份", items.length === 1 ? " playlist" : " playlists"));
             if (incomplete && !rows.length) message(tr("尚未取得完整收藏，請下次進入時核對。", "Collection incomplete. Check again next time you open it."));
@@ -652,6 +660,14 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         if (snapshot && !snapshot.checking) {
             if (snapshot.mode === "sync" && snapshot.status !== "initial") {
                 if (snapshot.status === "daily_failed" || snapshot.refreshFailed) message(tr("無法同步", "Unable to sync"));
+            } else if (snapshot.shelf_complete === false) {
+                const section = route.library ? tr("歌單曲目", "Playlist tracks") :
+                    collectionShelves.find(([id])=>id === route.shelf)[1];
+                const where = snapshot.page ? tr("第 "+snapshot.page+" 頁", "Page "+snapshot.page) : "";
+                count.textContent = tr("數量未確認", "Count unknown");
+                message([section,where,snapshot.previous ? tr("顯示上次核對的資料。", "Showing last checked results.") :
+                    tr("資料不完整。", "Incomplete results.")].filter(Boolean).join(" · "));
+                status.append(button(tr("重試", "Retry"),()=>load()));
             } else if (snapshot.reason) message(library.explain(snapshot.reason));
         }
         // The foreground check can redraw the same detail before or after
@@ -712,7 +728,8 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             if (library?.enabled() && (kind === "collection" || route.library)) {
                 cancel();
                 if (route.library) title.textContent = labels[kind];
-                message(library.explain(error.message)+tr(" 請確認設定，再重新進入收藏。", " Check Settings, then reopen your collection."));
+                message(library.explain(error.message));
+                status.append(button(tr("重試", "Retry"),()=>load()));
                 return;
             }
             if (kind === "genre" && error?.status === 404) {
@@ -728,6 +745,15 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         }
         if (current() && !signal.aborted) {
             render(data);
+            if (localSearch && data.library?.shelf && kind === "collection") {
+                const collection = await library.searchShelves(data.library,signal).catch(()=>null);
+                if (!collection || !current() || signal.aborted) return;
+                data.library = {...data.library,collection:{...data.library.collection,...collection}};
+                if (localSearch.text) {
+                    route.scrollTop = root.scrollTop;
+                    render(data);
+                }
+            }
             if (kind === "collection" && (direction === 1 || direction === -1) && content.animate &&
                 !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 content.animate([{transform:"translateX(" + direction*Math.min(16,innerWidth * .035) + "px)",opacity:.35},

@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import tidalapi
 
 from backend.tidal import TidalBackend
-from library_snapshot import Issue, Operation, Playlist, Snapshot, valid_display_text
+from library_snapshot import Issue, Operation, Playlist, Snapshot, SyncError, valid_display_text
 
 
 @dataclass(frozen=True)
@@ -303,6 +303,89 @@ class _Read:
                            self.revisions[key], data.get("lastUpdated"))
 
 
+class _ShelfRead(_Read):
+    """Browse one category. Never supply a version or proof for a full snapshot."""
+
+    def __init__(self, session):
+        super().__init__(session)
+        self.page = 0
+        self.counts = {}
+
+    def browse_pages(self, key, path, limit=100, total=None):
+        offset = 0
+        while True:
+            self.page += 1
+            for attempt, size in enumerate((limit, max(1, limit // 2))):
+                try:
+                    response = self.request("GET", path, params={"limit": size, "offset": offset})
+                except _Failure as error:
+                    if attempt or str(error) != "request_failed":
+                        raise
+                    continue
+                page = response.json()
+                count, start, rows = page.get("totalNumberOfItems"), page.get("offset"), page.get("items")
+                if (type(count) is not int or count < 0 or total is not None and count != total
+                        or type(start) is not int or start != offset or not isinstance(rows, list)
+                        or len(rows) > min(size, count - offset)):
+                    raise _Failure("incomplete_page")
+                total = count
+                etag = _revision(response.headers.get("etag"))
+                if self.revisions.setdefault(key, etag) != etag:
+                    raise _Failure("revision_changed")
+                if rows or offset == total:
+                    break
+            else:
+                raise _Failure("incomplete_page")
+            yield from rows
+            # A provider may silently cap the requested size. Never jump over
+            # missing positions or infer the end from a short response.
+            offset += len(rows)
+            if offset == total:
+                return
+
+    def browse(self, shelf, directory):
+        ids, playlists, tracks = {}, {}, []
+        if shelf == "playlist":
+            playlist, counts = directory
+            key = playlist.key
+            rows = self.browse_pages(shelf, f"playlists/{key}/items", total=sum(counts))
+        elif shelf == "playlists":
+            rows = self.browse_pages(shelf, f"users/{self.user.id}/playlistsAndFavoritePlaylists", 50)
+        else:
+            rows = self.browse_pages(shelf, f"{self.user.favorites.base_url}/{shelf}")
+
+        reason = ""
+        try:
+            for row in rows:
+                if shelf == "playlists":
+                    data = row["playlist"]
+                    uuid = data["uuid"]
+                    if not _uuid(uuid) or uuid in playlists or not valid_display_text(data["title"]):
+                        raise _Failure("invalid_playlist")
+                    owner = _owned(str(self.user.id), (data.get("creator") or {}).get("id"), data.get("type"))
+                    self.counts[uuid] = _counts(data)
+                    playlists[uuid] = Playlist(uuid, data["title"], uuid=uuid, owned=owner)
+                    self.display["playlist", uuid] = _details("playlist", data)
+                elif shelf == "playlist":
+                    item = self.item(row, key=key, position=len(tracks) + 1)
+                    if not item:
+                        raise _Failure("missing_id")
+                    tracks.append(item)
+                else:
+                    item = self.item(row, shelf[:-1])
+                    if not item or item in ids:
+                        raise _Failure("incomplete_page")
+                    ids[item] = None
+            if shelf == "playlist" and sum(i.kind == "video" for i in self.issues) != counts[1]:
+                raise _Failure("revision_changed")
+        except Exception as error:
+            reason = str(error) if isinstance(error, _Failure) else "read_failed"
+        if shelf == "playlist":
+            playlists[key] = replace(playlist, tracks=tracks, revision=self.revisions.get(shelf))
+        fields = {} if shelf in ("playlists", "playlist") else {shelf: tuple(ids)}
+        return Snapshot(source="tidal", playlists=playlists.values(), issues=self.issues, **fields), reason
+
+
 class Gateway:
     """Bind once per owner. guard() must check the captured host, backend,
     owner epoch and live authorization without starting another SDK request.
@@ -352,6 +435,16 @@ class Gateway:
         view.request = _Requests(view, self)
         view.user = tidalapi.LoggedInUser(view, self._user.id)
         return view
+
+    def shelf(self, name, directory):
+        try:
+            read = _ShelfRead(self._view())
+            result, reason = read.browse(name, directory)
+            if not self.account() or reason in ("account_changed", "unauthorized"):
+                raise _Failure(reason or "account_changed")
+            return result, read.display, read.counts, reason, read.page if reason else 0
+        except _Failure as exc:
+            raise SyncError(str(exc)) from None
 
     def snapshot(self) -> Snapshot:
         self.ends, self.display, self._version = {}, {}, ""

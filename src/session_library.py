@@ -165,7 +165,7 @@ class SessionLibrary:
     """One owner epoch. Only foreground reads may run alongside a mutation."""
 
     paths = (PATH, COLLECTION)
-    actions = ("refresh", "edit")
+    actions = ("refresh", "edit", "shelf")
 
     def __init__(self, host, store, *, signed_out=False):
         self.host, self.store, self.main = host, store, host.main
@@ -179,6 +179,8 @@ class SessionLibrary:
         self.revision = 0
         # Only an uncertain whole-list write carries a target for readback.
         self._unchecked_playlists = {}
+        self._directory = {}
+        self._opened = {}
         self.online = Snapshot()
         self._online_loaded = False
         self._known_absent = frozenset()
@@ -327,6 +329,64 @@ class SessionLibrary:
         self._known_absent = frozenset()
         self.display = display_for(fresh, gateway.display, self.display)
 
+    def _shelf(self, data):
+        name = data.pop("shelf")
+        revision = data.pop("revision")
+        key = data.pop("key") if name == "playlist" else None
+        _require(not data and name in ("tracks", "albums", "artists", "playlists", "playlist")
+                 and type(revision) is int and (name != "playlist" or isinstance(key, str)))
+
+        def guard():
+            if not self._current():
+                raise SyncError("account_changed")
+            if self.status != "off_confirmed" or not self.can_start():
+                raise SyncError("library_choice_required")
+            if revision != self.revision:
+                raise SyncError("stale_revision")
+
+        with self._lock:
+            guard()
+            gateway = self._gateway()
+            directory = self._directory.get(key)
+            if name == "playlist" and not directory:
+                raise SyncError("stale_revision")
+            if name == "playlist":
+                # Retire the previous edit ticket immediately. Only the newest
+                # request for this key can publish a replacement.
+                pending = self._opened[key] = (directory, None, None)
+        # No provider calls under the owner's edit lock. Each shelf has a
+        # private SDK view so a stalled page cannot block another category.
+        source, labels, counts, reason, page = gateway.shelf(name, directory)
+        with self._lock:
+            guard()
+            if gateway.account() != self.key:
+                raise SyncError("account_changed")
+            rows = _collection(source, display_for(source, labels, self.display))
+            if name == "playlists":
+                entries = {p.key: (p, counts[p.key]) for p in source.playlists}
+                self._directory = {**self._directory, **entries} if reason else entries
+                for row in rows[name]:
+                    row.pop("tracks")
+                    row["count"] = sum(counts[row["key"]])
+                self._opened = {k: value for k, value in self._opened.items()
+                                if k in self._directory and value[0] == self._directory[k]}
+            elif name == "playlist":
+                if self._directory.get(key) != directory or self._opened.get(key) is not pending:
+                    raise SyncError("stale_revision")
+                playlist, = source.playlists
+                row, = rows["playlists"]
+                # Only the exact verified order seen by this client may be
+                # used for edits. Partial browsing never changes self.online.
+                if (not reason and playlist.revision and playlist.owned is not None
+                        and all(i.unavailable for i in source.issues)):
+                    ticket = uuid4().hex
+                    self._opened[key] = (directory, source, ticket)
+                    row["ticket"] = ticket
+            field = "playlists" if name == "playlist" else name
+            return dict(self._status(), shelf=name, shelf_complete=not reason, collection_complete=False,
+                        collection={field: rows[field]}, issues=[asdict(i) for i in source.issues],
+                        reason=reason, page=page)
+
     def _refresh(self):
         if self.status == "unbound":
             with self._lock:
@@ -359,6 +419,8 @@ class SessionLibrary:
                     self._accept_read(view, fresh, gateway)
                     source = self._source()
                     self._unchecked_playlists.clear()
+                    self._opened.clear()
+                    self._directory.clear()
                     self._publish_ids(source)
                     self.revision += 1
                     return self._results(checked=True)
@@ -382,6 +444,13 @@ class SessionLibrary:
         local = self.status == "unbound"
         view = None if source is self.online else self._view()
         whole = kind == "playlist" and data.get("op") in ("delete", "unfollow")
+        scoped = whole and "ticket" in data
+        if scoped:
+            opened = self._opened.get(data["key"])
+            if (view or self.status != "off_confirmed" or not opened or opened[1] is None
+                    or opened[2] != data.pop("ticket")):
+                raise SyncError("stale_revision")
+            source = opened[1]
         if kind == "playlist":
             if whole and self.status not in ("ready", "off_confirmed"):
                 raise SyncError("login_required" if local else "library_choice_required")
@@ -432,7 +501,9 @@ class SessionLibrary:
                 view = _removed(view, op.id)
                 result = view.local
             else:
-                result = _without_playlist(source, op.id)
+                result = _without_playlist(self.online if scoped else source, op.id)
+                self._opened.pop(op.id, None)
+                self._directory.pop(op.id, None)
                 self.display = display_for(result, {}, self.display)
         elif kind == "playlist":
             playlist = op.playlist
@@ -462,8 +533,12 @@ class SessionLibrary:
             if whole:
                 self.main.invalidate_deleted_playlist(self.backend, op.remote_uuid,
                                                       membership_only=op.action == "unfollow")
+                response = self._results()
+                if scoped:
+                    response["removed_key"] = op.id
                 if op.action == "delete":
-                    return 200, dict(self._results(), deleted_playlist_id=op.remote_uuid)
+                    response["deleted_playlist_id"] = op.remote_uuid
+                return 200, response
             else:
                 self.main.cache_invalidate("mysongs" if kind == "track" else "my" + kind + "s")
         if favorite:
@@ -529,6 +604,8 @@ class SessionLibrary:
             self._guard(data)
             if self.signed_out and (action not in ("refresh", "edit") or self.status != "unbound"):
                 return error("login_required")
+            if action == "shelf":
+                return 200, self._shelf(data)
             if action == "refresh":
                 _require(not data)
                 return 200, self._refresh()
