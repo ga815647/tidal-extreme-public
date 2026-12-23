@@ -33,7 +33,7 @@ class Shelves(unittest.TestCase):
         app.session_host = NS(main=main, remote=remote, stopping=Event(),
                               settings=NS(library=Lock(), authorized=lambda: True))
         self.library = SessionLibrary(app.session_host, None)
-        self.calls = []
+        self.calls, self.limits = [], []
         self.playlist = dict(uuid="p", numberOfTracks=2, numberOfVideos=0, title="List", type="USER",
                              creator={"id": 71}, duration=1, description="", image=None, squareImage=None,
                              promotedArtists=[], lastUpdated="2026-01-01T00:00:00Z")
@@ -48,6 +48,7 @@ class Shelves(unittest.TestCase):
         path = urlsplit(url).path.split("/", 2)[-1].removeprefix("users/71/")
         start = params.get("offset", 0)
         self.calls.append((method, path, start))
+        self.limits.append(params.get("limit"))
         response = requests.Response()
         response.status_code = 200
         response.headers["etag"] = "v1"
@@ -85,6 +86,30 @@ class Shelves(unittest.TestCase):
         self.assertEqual(result["reason"], "revision_changed")
         self.assertFalse(result["shelf_complete"])
         self.assertEqual(len(result["collection"]["tracks"]), 100)
+
+    def test_unversioned_short_pages_verified_at_actual_offsets_and_sizes(self):
+        self.rows["favorites/tracks"] = [song(n) for n in range(1, 9)]
+        def cap(path, start, data):
+            data.update(_etag="", items=data["items"][:3])
+        self.change = cap
+        result = self.read("tracks")
+        self.assertTrue(result["shelf_complete"])
+        self.assertEqual([offset for _, _, offset in self.calls], [0, 3, 6, 6, 3, 0])
+        self.assertEqual(self.limits[-3:], [2, 3, 3])
+        self.assertEqual(len(result["collection"]["tracks"]), 8)
+
+    def test_unversioned_same_count_change_does_not_publish_a_complete_shelf(self):
+        def swap(path, start, data):
+            data.update(_etag="", items=data["items"][:40])
+            if start == 40 and len(self.calls) > 3:
+                data["items"][0] = song(900)
+        self.change = swap
+        result = self.read("tracks")
+        self.assertFalse(result["shelf_complete"])
+        self.assertEqual((result["reason"], result["page"]), ("revision_changed", 2))
+        self.assertEqual(len(result["collection"]["tracks"]), 40)
+        self.assertEqual(result["collection"]["tracks"][0]["id"], "1")
+        self.assertEqual([offset for _, _, offset in self.calls], [0, 40, 80, 80, 40])
 
     def test_transient_provider_failure_retries_only_bad_page(self):
         def fail(path, start, data):
@@ -159,6 +184,38 @@ class Shelves(unittest.TestCase):
         self.assertEqual(receipt["removed_key"], "p")
         self.assertFalse(receipt["collection_complete"])
         self.assertEqual(self.calls[-1][:2], ("DELETE", "playlists/p"))
+
+    def test_recheck_allows_new_manual_delete_only_after_fresh_verified_detail(self):
+        self.read("playlists")
+        old = self.read("playlist", key="p")["collection"]["playlists"][0]["ticket"]
+        edit = dict(action="edit", type="playlist", key="p", op="delete", confirm=True)
+        self.change = lambda path, start, data: data.update(_etag="v2")
+        self.assertEqual(self.post(**edit, revision=0, ticket=old), (502, {"ok": False, "error": "playlist_changed"}))
+        self.assertEqual(self.post(**edit, revision=0, ticket=old)[0], 409)
+        self.assertNotEqual(self.post(**edit, revision=1, ticket=old)[0], 200)
+        self.read("playlists")
+        fresh = self.read("playlist", key="p")["collection"]["playlists"][0]["ticket"]
+        self.assertEqual(self.post(**edit, revision=1, ticket=old)[0], 409)
+        self.assertFalse(any(method != "GET" for method, *_ in self.calls))
+        status, result = self.post(**edit, revision=1, ticket=fresh)
+        self.assertEqual(status, 200, result)
+        self.assertFalse(result["reason"])
+        self.assertEqual(sum(method == "DELETE" for method, *_ in self.calls), 1)
+
+    def test_changed_title_is_not_the_playlist_the_user_confirmed(self):
+        for owned in (True, False):
+            with self.subTest(owned=owned):
+                self.calls.clear()
+                self.playlist.update(title="Original", creator={"id": 71 if owned else 72})
+                self.read("playlists")
+                self.playlist["title"] = "Renamed"
+                self.change = lambda path, start, data: data.update(_etag="v2")
+                row = self.read("playlist", key="p")["collection"]["playlists"][0]
+                edit = dict(op="delete", confirm=True) if owned else dict(op="unfollow")
+                result = self.post(action="edit", type="playlist", key="p", revision=self.library.revision,
+                                   ticket=row["ticket"], **edit)
+                self.assertFalse(any(method != "GET" for method, *_ in self.calls))
+                self.assertEqual(result, (502, {"ok": False, "error": "playlist_changed"}))
 
     def test_late_detail_cannot_replace_a_newer_request(self):
         self.read("playlists")

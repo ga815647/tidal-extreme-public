@@ -6,6 +6,7 @@ import {configureLibrary} from "./library-edition.js?v=1";
 const endpoint = "/api/settings/tidal-library";
 const problems = {
     account_changed:tr("帳號已變更，請重新開啟設定。", "Account changed. Reopen Settings."),
+    playlist_changed:tr("歌單已變更，請重新核對。", "Playlist changed. Check it again."),
     stale_revision:tr("歌單已變更，請離開後再進入收藏。", "Playlist changed. Reopen your collection."),
     busy:tr("其他操作進行中，請稍後再試。", "Another operation is in progress. Try again later."),
     missing_mapping:tr("無法確認歌單對應。", "Could not match the playlist."), playlist_not_editable:tr("無法確認歌單擁有權或版本。", "Could not verify playlist ownership or version."),
@@ -252,12 +253,13 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
         if (key) {
             if (body.shelf_complete) opened.set(key,body.collection.playlists[0]);
         } else {
+            // Previously displayed rows can be a fallback, never current membership.
+            invalidate("shelf",body);
             if (body.shelf_complete) shelves.set(shelf,{body});
             else if (prior && sameVersion(prior.body,body) &&
                 ["read_failed","request_failed","incomplete_page","timeout","busy","rate_limited"].includes(body.reason) &&
                 prior.body.collection[field].length > body.collection[field].length)
                 body = {...prior.body,shelf_complete:false,reason:body.reason,page:body.page,previous:true};
-            invalidate("shelf",body);
         }
         return body;
     }

@@ -62,6 +62,8 @@ test("a verified same-revision shelf survives a transient failed revisit",async(
     assert.equal(data.items[0].id,"2");
     assert.equal(data.library.shelf_complete,false);
     assert.equal(data.library.page,1);
+    const [,evidence]=f.events.at(-1);
+    assert.deepEqual(evidence.collection.albums,[]);
 });
 
 test("a failed first status read can be retried without navigating away",async()=>{
@@ -118,6 +120,12 @@ test("the active shelf names the failed page, with a retry instead of an empty s
     assert.match(status.textContent,/2/);
     assert.ok(status.children.some(el=>/重試|Retry/.test(el.textContent)));
     dispose();
+    const leave=mountBrowse(root,{route:{kind:"collection",shelf:"myalbums",
+        collectionSearch:{scope:f.library.scope(),text:"p"}},catalog:f.catalog,library:f.library});
+    await new Promise(resolve=>setImmediate(resolve));
+    const content=root.children[0].children.at(-1);
+    assert.ok(content.children.some(el=>/已開啟|opened/.test(el.textContent)));
+    leave();
 });
 
 test("membership evidence is scoped to the shelf actually checked",async()=>{
@@ -137,4 +145,17 @@ test("membership evidence is scoped to the shelf actually checked",async()=>{
     assert.equal(pressed("album","5"),"true");
     assert.equal(pressed("album","2"),undefined);
     assert.equal(pressed("track","1"),"true");
+    f.acknowledge({type:"track",id:"9",favorite:true});
+    f.sync({account:"a",shelf:"tracks",shelf_complete:false,collection:{tracks:[{id:"2"}]}});
+    assert.equal(pressed("track","1"),undefined);
+    assert.equal(pressed("track","2"),"true");
+    assert.equal(pressed("track","3"),undefined);
+    assert.equal(pressed("track","9"),"true");
+    assert.equal(pressed("album","5"),"true");
+    f.sync({account:"a",collection:{tracks:[{id:"1"}],albums:[{id:"5"}],artists:[]}});
+    f.sync({account:"a",shelf:"tracks",shelf_complete:false,collection:{tracks:[{id:"2"}]}});
+    assert.equal(pressed("track","1"),undefined);
+    assert.equal(pressed("track","3"),undefined);
+    assert.equal(pressed("album","5"),"true");
+    assert.equal(pressed("album","6"),"false");
 });

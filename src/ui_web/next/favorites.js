@@ -113,12 +113,13 @@ export function createFavorites({root,request,account,invalidate,library}) {
         if(shelf) {
             const type=shelf.slice(0,-1);
             saved ??= {track:new Set(),album:new Set(),artist:new Set()};
-            saved.checked ??= new Set();
+            saved.checked ??= new Set(saved.complete ? ["track","album","artist"] : []);
+            saved.complete=false;
+            saved[type]=new Set();
             if(shelf_complete) {
-                saved[type]=new Set();
                 saved.checked.add(type);
                 for(const key of confirmed.keys()) if(key.startsWith(type)) confirmed.delete(key);
-            }
+            } else saved.checked.delete(type);
             for(const item of collection[shelf]) saved[type].add(String(item.id));
             paintAll();
             return;

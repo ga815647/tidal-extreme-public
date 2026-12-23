@@ -627,6 +627,8 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             searchResults(data);
         } else if (kind === "collection") {
             shelfData = data;
+            if (localSearch && snapshot?.shelf) content.append(node("small","",
+                tr("搜尋歌單名稱，曲目僅限已開啟的歌單。", "Search includes playlist names and tracks from opened playlists only.")));
             const query = fold(localSearch?.text);
             const results = query && collectionMatches(data,route.shelf,query);
             const rows = results ? results.rows : items;

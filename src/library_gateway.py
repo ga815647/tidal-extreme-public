@@ -213,15 +213,16 @@ class _Read:
             raise _Failure("revision_changed")
         return count, rows
 
-    def pages(self, key, path, *, limit=100, total=None):
-        def digest(rows):
-            return hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).digest()
+    @staticmethod
+    def _digest(rows):
+        return hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).digest()
 
+    def pages(self, key, path, *, limit=100, total=None):
         offset, checks = 0, []
         while True:
             total, rows = self._page(key, path, limit, offset, total)
             if total > limit and not self.revisions[key]:
-                checks.append((offset, digest(rows)))
+                checks.append((offset, self._digest(rows)))
             yield from rows
             offset += len(rows)
             if offset == total:
@@ -232,7 +233,7 @@ class _Read:
         # in reverse order, within this foreground read.
         for start, expected in reversed(checks):
             _, rows = self._page(key, path, limit, start, total)
-            if digest(rows) != expected:
+            if self._digest(rows) != expected:
                 raise _Failure("revision_changed")
         self.ends[key] = total
 
@@ -309,10 +310,11 @@ class _ShelfRead(_Read):
     def __init__(self, session):
         super().__init__(session)
         self.page = 0
+        self.checking_offset = None
         self.counts = {}
 
     def browse_pages(self, key, path, limit=100, total=None):
-        offset = 0
+        offset, checks = 0, []
         while True:
             self.page += 1
             for attempt, size in enumerate((limit, max(1, limit // 2))):
@@ -336,12 +338,23 @@ class _ShelfRead(_Read):
                     break
             else:
                 raise _Failure("incomplete_page")
+            if not etag and (offset or len(rows) < total):
+                checks.append((self.page, offset, len(rows), self._digest(rows)))
             yield from rows
             # A provider may silently cap the requested size. Never jump over
             # missing positions or infer the end from a short response.
             offset += len(rows)
             if offset == total:
-                return
+                break
+
+        # A stable count alone cannot detect edits between pages. Recheck
+        # the actual ranges, including provider caps smaller than our limit.
+        for page, start, size, expected in reversed(checks):
+            self.page, self.checking_offset = page, start
+            _, rows = self._page(key, path, size, start, total)
+            if self._digest(rows) != expected:
+                raise _Failure("revision_changed")
+            self.checking_offset = None
 
     def browse(self, shelf, directory):
         ids, playlists, tracks = {}, {}, []
@@ -380,6 +393,13 @@ class _ShelfRead(_Read):
                 raise _Failure("revision_changed")
         except Exception as error:
             reason = str(error) if isinstance(error, _Failure) else "read_failed"
+            # Discard the disputed page and all subsequent positions.
+            if self.checking_offset is not None:
+                end = self.checking_offset
+                del tracks[end:]
+                ids = dict.fromkeys(list(ids)[:end])
+                playlists = dict(list(playlists.items())[:end])
+                self.issues = [i for i in self.issues if (i.position <= end if i.position else i.id in ids)]
         if shelf == "playlist":
             playlists[key] = replace(playlist, tracks=tracks, revision=self.revisions.get(shelf))
         fields = {} if shelf in ("playlists", "playlist") else {shelf: tuple(ids)}
@@ -505,7 +525,7 @@ class Gateway:
             supported["follow"] = "validate" in inspect.signature(methods["follow"]).parameters
         return supported
 
-    def apply(self, op: Operation) -> Receipt:
+    def apply(self, op: Operation, *, check_title=False) -> Receipt:
         """Send at most one mutation. A failed acknowledgement is never retried."""
         view = None
         try:
@@ -514,7 +534,7 @@ class Gateway:
                 raise _Failure("stale_operation")
             caps = self.capabilities()
             if op.kind == "playlist":
-                receipt = self._playlist(view, op, caps)
+                receipt = self._playlist(view, op, caps, check_title=check_title)
             else:
                 method = f"{op.action}_{op.kind}"
                 if op.kind not in ("track", "album", "artist") or not _id(op.id) or not caps.get(method):
@@ -534,7 +554,7 @@ class Gateway:
                 # Even an interrupted response may have changed the collection.
                 self._version = ""
 
-    def _playlist(self, view, op, caps):
+    def _playlist(self, view, op, caps, *, check_title=False):
         desired, uuid = op.playlist, op.remote_uuid
         if not desired or desired.key != op.id or type(desired.owned) is not bool:
             raise _Failure("invalid_playlist")
@@ -574,6 +594,7 @@ class Gateway:
             return Receipt(view.user.favorites.add_playlist(uuid, validate=True) is True,
                            remote_uuid=uuid)
         if (not _revision(op.expected_revision) or op.expected_revision != current._etag
+                or check_title and current.name != desired.name
                 or not _track_count_matches(current, op.expected_tracks)):
             raise _Failure("playlist_changed")
         if action == "unfollow":

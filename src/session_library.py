@@ -179,6 +179,7 @@ class SessionLibrary:
         self.revision = 0
         # Only an uncertain whole-list write carries a target for readback.
         self._unchecked_playlists = {}
+        self._failed_removal = None
         self._directory = {}
         self._opened = {}
         self.online = Snapshot()
@@ -379,6 +380,12 @@ class SessionLibrary:
                 # used for edits. Partial browsing never changes self.online.
                 if (not reason and playlist.revision and playlist.owned is not None
                         and all(i.unavailable for i in source.issues)):
+                    # A new verified read permits a new manual confirmation.
+                    # Never replay a mutation, or unblock an unrelated key.
+                    self._unchecked_playlists.pop(key, None)
+                    if self._failed_removal == (key, self.failure):
+                        self.failure = ""
+                        self._failed_removal = None
                     ticket = uuid4().hex
                     self._opened[key] = (directory, source, ticket)
                     row["ticket"] = ticket
@@ -419,6 +426,7 @@ class SessionLibrary:
                     self._accept_read(view, fresh, gateway)
                     source = self._source()
                     self._unchecked_playlists.clear()
+                    self._failed_removal = None
                     self._opened.clear()
                     self._directory.clear()
                     self._publish_ids(source)
@@ -483,7 +491,7 @@ class SessionLibrary:
             gateway = self._gateway()
             if view and view.baseline.market not in (None, gateway.market):
                 raise SyncError("market_changed")
-            receipt = gateway.apply(op)
+            receipt = gateway.apply(op, check_title=True) if scoped else gateway.apply(op)
             if not self._current() or gateway.account() != self.key:
                 raise SyncError("account_changed")
             if not receipt.ok or kind == "playlist" and (
@@ -491,6 +499,7 @@ class SessionLibrary:
                     op.action != "create" and receipt.remote_uuid != op.remote_uuid or
                     op.action == "append" and receipt.added != (op.playlist.tracks[-1],)):
                 self.failure = receipt.reason or "unconfirmed"
+                self._failed_removal = (op.id, self.failure) if scoped else None
                 if kind == "playlist" and op.remote_uuid:
                     # An already running refresh can predate the failed edit.
                     self.revision += 1
