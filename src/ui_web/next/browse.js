@@ -666,9 +666,15 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
                 const section = route.library ? tr("歌單曲目", "Playlist tracks") :
                     collectionShelves.find(([id])=>id === route.shelf)[1];
                 const where = snapshot.page ? tr("第 "+snapshot.page+" 頁", "Page "+snapshot.page) : "";
-                count.textContent = tr("數量未確認", "Count unknown");
-                message([section,where,snapshot.previous ? tr("顯示上次核對的資料。", "Showing last checked results.") :
-                    tr("資料不完整。", "Incomplete results.")].filter(Boolean).join(" · "));
+                const total = snapshot.reported_total, visible = items.length;
+                const known = !snapshot.previous && Number.isSafeInteger(total) && total > visible;
+                const stable = known && snapshot.reason === "stable_subset";
+                const unit = {tracks:" 首",albums:" 張",artists:" 位",playlists:" 份",playlist:" 首"}[snapshot.shelf];
+                count.textContent = stable ? "" : tr("數量未確認", "Count unknown");
+                const summary = known ? tr("已顯示 "+visible+unit+"，TIDAL 回報 "+total+unit,
+                    "Showing "+visible+" · TIDAL reports "+total) : snapshot.previous ?
+                    tr("顯示上次核對的資料。", "Showing last checked results.") : tr("資料不完整。", "Incomplete results.");
+                message(stable ? summary : [section,where,summary].filter(Boolean).join(" · "));
                 status.append(button(tr("重試", "Retry"),()=>load()));
             } else if (snapshot.reason) message(library.explain(snapshot.reason));
         }

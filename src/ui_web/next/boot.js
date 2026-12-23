@@ -7,7 +7,7 @@ import {mountPlayer} from "./player.js?v=15";
 import {mountSettings} from "./settings.js?v=21";
 import {createCatalog} from "./catalog.js?v=9";
 import {createNucCatalog} from "./catalog-nuc.js?v=10";
-import {mountBrowse} from "./browse.js?v=31";
+import {mountBrowse} from "./browse.js?v=32";
 import {createQueue,mountQueue} from "./queue.js?v=14";
 
 const shell = `

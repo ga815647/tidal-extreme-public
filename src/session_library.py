@@ -357,7 +357,8 @@ class SessionLibrary:
                 pending = self._opened[key] = (directory, None, None)
         # No provider calls under the owner's edit lock. Each shelf has a
         # private SDK view so a stalled page cannot block another category.
-        source, labels, counts, reason, page = gateway.shelf(name, directory)
+        source, labels, counts, detail = gateway.shelf(name, directory)
+        reason = detail["reason"]
         with self._lock:
             guard()
             if gateway.account() != self.key:
@@ -392,7 +393,7 @@ class SessionLibrary:
             field = "playlists" if name == "playlist" else name
             return dict(self._status(), shelf=name, shelf_complete=not reason, collection_complete=False,
                         collection={field: rows[field]}, issues=[asdict(i) for i in source.issues],
-                        reason=reason, page=page)
+                        **detail)
 
     def _refresh(self):
         if self.status == "unbound":

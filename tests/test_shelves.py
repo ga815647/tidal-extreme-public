@@ -75,6 +75,59 @@ class Shelves(unittest.TestCase):
         self.assertFalse(result["collection_complete"])
         return result
 
+    def test_small_stable_subset_requires_bounded_reread(self):
+        self.rows["favorites/tracks"] = [song(n) for n in range(1, 68)]
+        for suffix, cause, offsets in (([], "empty_after_retry", [0, 67, 67, 0]),
+                                       ([song(67)], "repeated_suffix", [0, 67, 0])):
+            with self.subTest(cause=cause):
+                self.calls.clear()
+                def visible(path, start, data):
+                    data.update(totalNumberOfItems=68, _etag="")
+                    if start:
+                        data.update(items=suffix)
+                self.change = visible
+                result = self.read("tracks")
+                self.assertEqual((result.get("reported_total"), result.get("cause")), (68, cause))
+                self.assertEqual((result["reason"], result["page"]), ("stable_subset", 2))
+                self.assertFalse(result["shelf_complete"])
+                self.assertEqual(len(result["collection"]["tracks"]), 67)
+                self.assertEqual([start for _, _, start in self.calls], offsets)
+                self.assertEqual(self.limits[-1], 100)
+
+    def test_unstable_or_malformed_gap_is_not_a_stable_subset(self):
+        self.rows["favorites/tracks"] = [song(1), song(2)]
+        for patch, cause in (({"items": [song(2), song(1)]}, "recheck_changed"),
+                             ({"totalNumberOfItems": 4}, "total_changed"),
+                             ({"offset": 1}, "offset_mismatch"),
+                             ({"_etag": "new"}, "revision_changed")):
+            with self.subTest(patch=patch):
+                self.calls.clear()
+                def drift(path, start, data):
+                    data.update(totalNumberOfItems=3)
+                    if len(self.calls) == 4:
+                        data.update(patch)
+                self.change = drift
+                result = self.read("tracks")
+                self.assertEqual((result.get("reported_total"), result.get("cause")), (3, cause))
+                self.assertFalse(result["shelf_complete"])
+                self.assertNotEqual(result["reason"], "stable_subset")
+                self.assertEqual(len(self.calls), 4)
+
+    def test_other_duplicates_and_larger_totals_do_not_trigger_initial_reread(self):
+        self.rows["favorites/tracks"] = [song(1), song(2)]
+        for total, suffix, cause in ((3, [song(1)], "duplicate"), (101, [], "empty_after_retry")):
+            with self.subTest(total=total):
+                self.calls.clear()
+                def gap(path, start, data):
+                    data.update(totalNumberOfItems=total)
+                    if start:
+                        data.update(items=suffix)
+                self.change = gap
+                result = self.read("tracks")
+                self.assertEqual((result.get("reported_total"), result.get("cause")), (total, cause))
+                self.assertEqual(result["reason"], "incomplete_page")
+                self.assertEqual(sum(start == 0 for _, _, start in self.calls), 1)
+
     def test_provider_denial_never_returns_a_partial_collection(self):
         self.change = lambda path, start, data: data.update(_status=401) if start else None
         code, body = self.post(action="shelf", shelf="tracks", revision=0)

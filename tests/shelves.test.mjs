@@ -104,11 +104,29 @@ test("search loads other categories independently, excluding playlist contents u
     assert.equal((await f.library.searchShelves(fresh.library,signal)).playlists[0].tracks[0].id,"4");
 });
 
-test("the active shelf names the failed page, with a retry instead of an empty state",async()=>{
-    const element=()=>({style:{setProperty(){}},classList:{add(){}},setAttribute(){},addEventListener(){},
+function browseRoot() {
+    const element=()=>({dataset:{},style:{setProperty(){}},classList:{add(){}},setAttribute(){},addEventListener(){},
         children:[],append(...args){ this.children.push(...args); },replaceChildren(...args){ this.children=args; }});
     globalThis.document={createElement:element};
-    const f=fixture(), root=element();
+    return element();
+}
+
+test("a stable subset shows visible and reported counts without claiming all tracks",async()=>{
+    const f=fixture(), root=browseRoot();
+    f.setChange(data=>data.shelf==="tracks" ? {...data,collection:{tracks:Array.from({length:67},(_,i)=>({id:String(i+1)}))},
+        reported_total:68,page:2,cause:"empty_after_retry",reason:"stable_subset",shelf_complete:false} : data);
+    await f.library.enterCollection();
+    const dispose=mountBrowse(root,{route:{kind:"collection",shelf:"mysongs"},catalog:f.catalog,library:f.library});
+    await new Promise(resolve=>setImmediate(resolve));
+    const status=root.children[0].children.find(el=>el.className==="b-status");
+    assert.match(status.textContent,/67.*TIDAL.*68/);
+    assert.doesNotMatch(status.textContent,/缺頁|Incomplete results/);
+    assert.ok(status.children.some(el=>/重試|Retry/.test(el.textContent)));
+    dispose();
+});
+
+test("the active shelf names the failed page, with a retry instead of an empty state",async()=>{
+    const f=fixture(), root=browseRoot();
     f.setChange(data=>data.shelf==="albums" ? {...data,collection:{albums:[]},page:2,
         reason:"incomplete_page",shelf_complete:false} : data);
     await f.library.enterCollection();

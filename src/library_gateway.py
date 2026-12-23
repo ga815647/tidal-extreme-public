@@ -310,11 +310,38 @@ class _ShelfRead(_Read):
     def __init__(self, session):
         super().__init__(session)
         self.page = 0
+        self.reported_total = None
+        self.cause = ""
         self.checking_offset = None
         self.counts = {}
 
+    def _gap(self, cause):
+        self.cause = cause
+        raise _Failure("incomplete_page")
+
+    def _rows(self, response, key, offset, size, total):
+        page = response.json()
+        count, start, rows = page.get("totalNumberOfItems"), page.get("offset"), page.get("items")
+        if type(count) is not int or count < 0:
+            self._gap("invalid_total")
+        if total is not None and count != total:
+            self._gap("total_changed")
+        if type(start) is not int or start != offset:
+            self._gap("offset_mismatch")
+        if not isinstance(rows, list) or len(rows) > min(size, count - offset):
+            self._gap("invalid_page")
+        if self.reported_total is None:
+            self.reported_total = count
+        etag = _revision(response.headers.get("etag"))
+        if self.revisions.setdefault(key, etag) != etag:
+            raise _Failure("revision_changed")
+        return count, rows
+
     def browse_pages(self, key, path, limit=100, total=None):
-        offset, checks = 0, []
+        def ids(rows):
+            return tuple(_id(row.get("item", row).get("id")) for row in rows)
+
+        offset, checks, first = 0, [], ()
         while True:
             self.page += 1
             for attempt, size in enumerate((limit, max(1, limit // 2))):
@@ -324,23 +351,25 @@ class _ShelfRead(_Read):
                     if attempt or str(error) != "request_failed":
                         raise
                     continue
-                page = response.json()
-                count, start, rows = page.get("totalNumberOfItems"), page.get("offset"), page.get("items")
-                if (type(count) is not int or count < 0 or total is not None and count != total
-                        or type(start) is not int or start != offset or not isinstance(rows, list)
-                        or len(rows) > min(size, count - offset)):
-                    raise _Failure("incomplete_page")
-                total = count
-                etag = _revision(response.headers.get("etag"))
-                if self.revisions.setdefault(key, etag) != etag:
-                    raise _Failure("revision_changed")
+                total, rows = self._rows(response, key, offset, size, total)
                 if rows or offset == total:
                     break
-            else:
-                raise _Failure("incomplete_page")
-            if not etag and (offset or len(rows) < total):
+            # Only the second page of a small favorite shelf qualifies. The
+            # single reread confirms what is visible, never a missing ID.
+            if first and (not rows or ids(rows) == first[-len(rows):]):
+                reply = self.request("GET", path, params={"limit": limit, "offset": 0})
+                _, again = self._rows(reply, key, 0, limit, total)
+                if ids(again) != first:
+                    self._gap("recheck_changed")
+                self.cause = "repeated_suffix" if rows else "empty_after_retry"
+                raise _Failure("stable_subset")
+            if not rows and offset < total:
+                self._gap("empty_after_retry")
+            if not self.revisions[key] and (offset or len(rows) < total):
                 checks.append((self.page, offset, len(rows), self._digest(rows)))
             yield from rows
+            first = ids(rows) if (not offset and key in ("tracks", "albums", "artists")
+                                  and 0 < len(rows) < total <= limit) else ()
             # A provider may silently cap the requested size. Never jump over
             # missing positions or infer the end from a short response.
             offset += len(rows)
@@ -387,7 +416,7 @@ class _ShelfRead(_Read):
                 else:
                     item = self.item(row, shelf[:-1])
                     if not item or item in ids:
-                        raise _Failure("incomplete_page")
+                        self._gap("duplicate" if item else "invalid_item")
                     ids[item] = None
             if shelf == "playlist" and sum(i.kind == "video" for i in self.issues) != counts[1]:
                 raise _Failure("revision_changed")
@@ -462,7 +491,9 @@ class Gateway:
             result, reason = read.browse(name, directory)
             if not self.account() or reason in ("account_changed", "unauthorized"):
                 raise _Failure(reason or "account_changed")
-            return result, read.display, read.counts, reason, read.page if reason else 0
+            return result, read.display, read.counts, dict(
+                reason=reason, page=read.page if reason else 0,
+                reported_total=read.reported_total, cause=read.cause or reason)
         except _Failure as exc:
             raise SyncError(str(exc)) from None
 
