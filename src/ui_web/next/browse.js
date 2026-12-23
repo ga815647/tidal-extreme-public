@@ -57,16 +57,11 @@ function genreArtwork(items) {
 const labels = {radio:tr("個人電台", "My radio"), genres:tr("探索曲風", "Explore genres"), search:tr("搜尋", "Search"), artist:tr("歌手", "Artists"), album:tr("專輯", "Albums"), collection:tr("我的收藏", "My collection"),
     playlist:tr("歌單", "Playlists"), genre:tr("曲風", "Genres"), mix:"Mix", trackRadio:tr("歌曲電台", "Track radio"), artistRadio:tr("歌手電台", "Artist radio")};
 const filters = {all:tr("全部", "All"), playlist:tr("歌單", "Playlists"), album:tr("專輯", "Albums"), track:tr("單曲", "Singles")};
-// A verified visible subset has an ordinary display count. Membership and
-// search still require a complete shelf before proving absence.
+// Older hosts mark a confirmed visible shelf with this reason.
 function visibleSubset(snapshot) {
-    if (snapshot?.reason !== "stable_subset" || snapshot.shelf_complete !== false || snapshot.previous ||
-        !["tracks","albums","artists"].includes(snapshot.shelf)) return false;
-    const visible = snapshot.collection[snapshot.shelf]?.length;
-    // Older hosts reported the total even for larger gaps. New hosts
-    // reserve the page-zero result for a verified one-item difference.
-    return visible > 0 && (snapshot.reported_total == null ? snapshot.page === 0 :
-        snapshot.reported_total === visible + 1);
+    return snapshot?.reason === "stable_subset" && snapshot.shelf_complete === false &&
+        !snapshot.previous && ["tracks","albums","artists"].includes(snapshot.shelf) &&
+        snapshot.collection[snapshot.shelf]?.length > 0;
 }
 const unavailable = item => item.playable === false || item.available === false || item.unavailable;
 
@@ -757,7 +752,8 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
                 const section = route.library ? tr("歌單曲目", "Playlist tracks") :
                     collectionShelves.find(([id])=>id === route.shelf)[1];
                 const where = snapshot.page ? tr("第 "+snapshot.page+" 頁", "Page "+snapshot.page) : "";
-                const total = snapshot.reported_total, visible = items.length;
+                const total = ["playlist","playlists"].includes(snapshot.shelf) ? snapshot.reported_total : null;
+                const visible = items.length;
                 const known = !snapshot.previous && Number.isSafeInteger(total) && total > visible;
                 const unit = {tracks:" 首",albums:" 張",artists:" 位",playlists:" 份",playlist:" 首"}[snapshot.shelf];
                 count.textContent = tr("數量未確認", "Count unknown");
@@ -928,6 +924,19 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             collectionSort();
         }
         collectionTabs();
+        unsubscribe = library?.onFavorites?.(async updates=>{
+            // Reuse the mounted search input and playlist results. Only the
+            // currently visible favorite shelf needs its catalog rows rebuilt.
+            const active = shelfData, shelf = active?.library?.shelf;
+            if (!shelf || !current()) return;
+            const updated = updates.some(body=>body.shelf === shelf);
+            if (!updated && !localSearch) return;
+            const data = updated ? await catalog.read(route,controller.signal).catch(()=>null) : active;
+            if (!data || !current() || shelfData !== active) return;
+            const collection = Object.assign({},active.library.collection,...updates.map(body=>body.collection));
+            route.scrollTop = root.scrollTop;
+            render({...data,library:{...data.library,collection}});
+        });
     }
     if (kind === "search") search();
     else load();

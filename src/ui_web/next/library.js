@@ -43,6 +43,12 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
     const heartRevisions = new Map();
     const shelves = new Map(), opened = new Map();
     const removing = new Set();
+    const pendingShelves = new Map(), listeners = new Set();
+    function onFavorites(callback) {
+        listeners.add(callback);
+        return () => listeners.delete(callback);
+    }
+    let due = true, blocked = false, inspecting;
     let membershipRevision = -1;
     const enabled = () => host().enabled && (!!host().libraryStatus ||
         host().sessionHost && host().logged === false);
@@ -51,7 +57,9 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
     function reset() {
         session.abort();
         session = new AbortController();
-        state = image = entry = undefined;
+        state = image = entry = inspecting = undefined;
+        due = true;
+        pendingShelves.clear();
         shelves.clear();
         opened.clear();
         edition.reset?.();
@@ -230,38 +238,79 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
         }).finally(()=>{ job.check = job.fallback = undefined; });
         return job.done;
     }
-    async function readShelf(job, tab, key, signal) {
+    function background() {
+        due = blocked = true;
+    }
+    async function foreground(snapshot) {
+        blocked = ["decode","decoding"].includes(snapshot.pending?.stage);
+        if (!due || blocked || !enabled() || !host().logged || !host().account ||
+            !host().libraryOwner || !host().canStart || !canPlay()) return;
+        if (inspecting) return;
+        const owner = session;
+        const job = inspecting = inspect();
+        try {
+            await job;
+        } catch {
+            // Leave the last same-owner image intact. Never poll on song changes.
+            return;
+        } finally {
+            if (inspecting === job) {
+                if (!blocked) due = false;
+                inspecting = undefined;
+            }
+        }
+        if (session !== owner || blocked || !available()) return;
+        const reads = ["mysongs","myalbums","myartists"].map(tab=>readShelf(null,tab,null,null,true));
+        const results = await Promise.allSettled(reads);
+        if (owner !== session || state?.status !== "off_confirmed") return;
+        const updated = results.map(r=>r.value).filter(body=>body?.shelf_complete && sameVersion(body,state));
+        if (updated.length) for (const listener of listeners) listener(updated);
+    }
+    async function readShelf(job, tab, key, signal, refresh = false) {
         const shelf = key ? "playlist" : shelfNames[tab];
         if (!shelf || typeof shelf !== "string") throw Error("invalid_request");
+        const favorite = !["playlists","playlist"].includes(shelf);
         const info = state, field = key ? "playlists" : shelf;
         const prior = shelves.get(shelf);
-        const current = () => entry === job && !signal?.aborted && state && sameVersion(state,info) && available();
+        const current = () => (refresh || entry === job) && !signal?.aborted && state && sameVersion(state,info) && available();
         if (!current()) throw changed();
         if (key) opened.delete(key);
+        if (favorite && !refresh && prior?.foreground) return prior.body;
+        let pending = pendingShelves.get(shelf);
+        if (!pending || !sameVersion(info,pending.info)) {
+            // A page can leave while a controller still needs the same result.
+            const read = send({action:"shelf",shelf,revision:info.revision,...(key && {key})},
+                null,endpoint,favorite ? undefined : signal);
+            pending = {info,read};
+            if (favorite) pendingShelves.set(shelf,pending);
+        }
+        if (refresh) pending.foreground = true;
         let body;
         try {
-            body = await send({action:"shelf",shelf,revision:info.revision,...(key && {key})},null,endpoint,signal);
+            body = await pending.read;
         } catch (error) {
             if (!current()) throw changed();
             if (error.message === "stale_revision") await inspect();
             throw error;
+        } finally {
+            if (pendingShelves.get(shelf) === pending) pendingShelves.delete(shelf);
         }
-        if (!current() || !sameVersion(body,info) || body.shelf !== shelf || body.status !== "off_confirmed" ||
+        if (!current() || !sameVersion(body,info) || body.shelf !== shelf || body.status !== info.status ||
             !body.can_start || body.collection_complete !== false || typeof body.shelf_complete !== "boolean" ||
             !Array.isArray(body.collection?.[field]) || key && body.collection.playlists[0]?.key !== key)
             throw changed();
         if (key) {
             if (body.shelf_complete) opened.set(key,body.collection.playlists[0]);
-        } else {
-            // Previously displayed rows can be a fallback, never current membership.
-            invalidate("shelf",body);
-            if (body.shelf_complete) shelves.set(shelf,{body});
+        } else if (!pending.published) {
+            if (body.shelf_complete) shelves.set(shelf,{body,foreground:pending.foreground});
             else if (prior && sameVersion(prior.body,body) &&
                 ["read_failed","request_failed","incomplete_page","timeout","busy","rate_limited"].includes(body.reason) &&
                 prior.body.collection[field].length > body.collection[field].length)
                 body = {...prior.body,shelf_complete:false,reason:body.reason,page:body.page,previous:true};
+            pending.published = body;
+            invalidate("shelf",body);
         }
-        return body;
+        return pending.published || body;
     }
     async function searchShelves(active,signal) {
         const job = entry, collection = {};
@@ -332,7 +381,7 @@ export function createLibrary({request,host,invalidate = ()=>{}}) {
         const result = await post({...change,action:"edit"});
         commit(result,"edit",change);
     }
-    const api = {observe,enabled,canPlay,inspect,enterCollection,snapshot,searchShelves,edit,
+    const api = {observe,enabled,canPlay,inspect,background,foreground,onFavorites,enterCollection,snapshot,searchShelves,edit,
         explain,issueText,artistArtwork,current:()=>state,settled:()=>entry?.done,scope:()=>session.signal,released,dispose:reset,
         removing:key=>removing.has(key)};
     const edition = configureLibrary(api,{post,commit,endpoint});

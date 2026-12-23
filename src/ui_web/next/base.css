@@ -93,7 +93,6 @@ main { grid-area:main; outline:none; border-top:1px solid var(--rule); padding-i
 .next-browse .b-actions [data-favorite] { display:inline-flex; gap:6px; align-items:center; justify-content:center }
 .next-browse [data-favorite][aria-pressed=true] { color:var(--hot) }
 [data-favorite] svg { width:19px; height:19px; stroke:currentColor; stroke-width:1.7; fill:none }
-[data-favorite]:not([aria-pressed]) svg { stroke-dasharray:3 3; color:var(--sub) }
 [data-favorite][aria-pressed=true] svg { fill:currentColor }
 .favorite-result:not(:empty) {
     position:fixed; bottom:calc(65px + env(safe-area-inset-bottom)); left:50%; z-index:3;

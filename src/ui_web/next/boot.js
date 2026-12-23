@@ -1,13 +1,13 @@
 import {tr} from "./language.js?v=1";
 import {request} from "./request.js?v=1";
-import {createFavorites} from "./favorites.js?v=7";
-import {createLibrary} from "./library.js?v=17";
+import {createFavorites} from "./favorites.js?v=8";
+import {createLibrary} from "./library.js?v=18";
 import {createPlayback} from "./playback.js?v=9";
 import {mountPlayer} from "./player.js?v=15";
 import {mountSettings} from "./settings.js?v=21";
 import {createCatalog} from "./catalog.js?v=9";
 import {createNucCatalog} from "./catalog-nuc.js?v=10";
-import {mountBrowse} from "./browse.js?v=34";
+import {mountBrowse} from "./browse.js?v=35";
 import {createQueue,mountQueue} from "./queue.js?v=14";
 
 const shell = `
@@ -95,8 +95,10 @@ export function boot(root, dependencies = {}) {
             }
             admission();
             if (info?.warning != null) showWarning(info.warning);
-            if (info?.collection) favorites.sync(info);
-            else if (change && change.type !== "playlist") favorites.acknowledge(change);
+            if (change && change.type !== "playlist") favorites.acknowledge(change);
+            // A private RAM snapshot (including a failed sync) can predate
+            // newer provider membership. Only a checked sync replaces it.
+            else if (info?.collection && (info.shelf || info.checked)) favorites.sync(info);
             if (kind === "mode" && !info?.pending_mode) favorites.observe(host.logged && library.canPlay(),true);
             if (kind === "edit" && change?.type === "playlist" && ["delete","unfollow"].includes(change.op)) {
                 if (retirePlaylist(change.key,true)) return history.back();
@@ -286,6 +288,7 @@ export function boot(root, dependencies = {}) {
     let resumingQueue = false;
     listen(document,"visibilitychange",() => {
         if (!document.hidden) changed();
+        else library?.background();
         resumingQueue = !document.hidden && stack[index].kind === "queue";
         playback.setVisible(!document.hidden);
     });
@@ -305,6 +308,8 @@ export function boot(root, dependencies = {}) {
     // A peer jump can arrive as a status change with no queue reorder event.
     let target = null, cursor = null, queueVersion = null;
     const stopCursor = playback.subscribe(snapshot => {
+        // Includes an events-only ready after a foreground resume.
+        if (!document.hidden) library?.foreground(snapshot);
         const next = queueTarget(snapshot);
         // During resume, get() can withhold a target without publishing a
         // change. A queue opened then has no mounted view until ready arrives.

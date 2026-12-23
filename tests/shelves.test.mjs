@@ -63,7 +63,7 @@ test("a verified same-revision shelf survives a transient failed revisit",async(
     assert.equal(data.library.shelf_complete,false);
     assert.equal(data.library.page,1);
     const [,evidence]=f.events.at(-1);
-    assert.deepEqual(evidence.collection.albums,[]);
+    assert.equal(evidence.previous,true);
 });
 
 test("a failed first status read can be retried without navigating away",async()=>{
@@ -218,7 +218,7 @@ test("storage denial leaves sorting usable and missing dates retain provider ord
 });
 
 test("verified visible tracks use the ordinary count and play action with either host version",async()=>{
-    for (const diagnostics of [{page:0},{reported_total:68,page:2,cause:"empty_after_retry"}]) {
+    for (const diagnostics of [{page:0},{reported_total:68,page:2,cause:"empty_after_retry"},{reported_total:500,page:2}]) {
         const f=fixture(), root=browseRoot();
         const tracks=Array.from({length:67},(_,i)=>({id:String(i+1)}));
         f.setChange(data=>data.shelf==="tracks" ? {...data,...diagnostics,collection:{tracks},
@@ -236,7 +236,7 @@ test("verified visible tracks use the ordinary count and play action with either
     }
 });
 
-for (const [reason,total] of [["incomplete_page",2],["stable_subset",100],["stable_subset",3]]) {
+for (const [reason,total] of [["incomplete_page",2],["invalid_item",100],["revision_changed",3]]) {
     test(`a gap of 1/${total} with ${reason} warns and offers only loaded tracks`,async()=>{
         const f=fixture(), root=browseRoot();
         f.setChange(data=>data.shelf==="tracks" ? {...data,reported_total:total,page:2,
@@ -246,7 +246,7 @@ for (const [reason,total] of [["incomplete_page",2],["stable_subset",100],["stab
         await new Promise(resolve=>setImmediate(resolve));
         const page=root.children[0].children, status=page.find(el=>el.className==="b-status");
         assert.match(page[0].children[1].textContent,/數量未確認|Count unknown/);
-        assert.match(status.textContent,new RegExp("TIDAL.*"+total));
+        assert.doesNotMatch(status.textContent,/TIDAL/);
         assert.ok(status.children.some(el=>/重試|Retry/.test(el.textContent)));
         assert.match(page.at(-1).children[0].children[0].textContent,/播放已載入的歌曲|Play loaded tracks/);
         dispose();
@@ -286,22 +286,150 @@ test("membership evidence is scoped to the shelf actually checked",async()=>{
     const pressed=(type,id)=>f.button(type,id)["aria-pressed"];
     assert.equal(pressed("track","1"),"true");
     assert.equal(pressed("track","2"),"false");
-    assert.equal(pressed("album","1"),undefined);
+    assert.equal(pressed("album","1"),"false");
     f.sync({account:"a",shelf:"albums",shelf_complete:false,collection:{albums:[{id:"5"}]}});
     assert.equal(pressed("album","5"),"true");
-    assert.equal(pressed("album","2"),undefined);
+    assert.equal(pressed("album","2"),"false");
     assert.equal(pressed("track","1"),"true");
     f.acknowledge({type:"track",id:"9",favorite:true});
     f.sync({account:"a",shelf:"tracks",shelf_complete:false,collection:{tracks:[{id:"2"}]}});
-    assert.equal(pressed("track","1"),undefined);
+    assert.equal(pressed("track","1"),"true");
     assert.equal(pressed("track","2"),"true");
-    assert.equal(pressed("track","3"),undefined);
+    assert.equal(pressed("track","3"),"false");
     assert.equal(pressed("track","9"),"true");
     assert.equal(pressed("album","5"),"true");
     f.sync({account:"a",collection:{tracks:[{id:"1"}],albums:[{id:"5"}],artists:[]}});
     f.sync({account:"a",shelf:"tracks",shelf_complete:false,collection:{tracks:[{id:"2"}]}});
-    assert.equal(pressed("track","1"),undefined);
-    assert.equal(pressed("track","3"),undefined);
+    assert.equal(pressed("track","1"),"true");
+    assert.equal(pressed("track","3"),"false");
     assert.equal(pressed("album","5"),"true");
     assert.equal(pressed("album","6"),"false");
+});
+
+const tick = () => new Promise(resolve=>setImmediate(resolve));
+
+test("open and each foreground read three categories once, outside decoding, never on song changes", async()=>{
+    const f=fixture();
+    await f.library.foreground({pending:{stage:"decoding"}});
+    assert.deepEqual(f.calls,[]);
+    await f.library.foreground({trackId:"11"});
+    const reads=()=>f.calls.filter(x=>x.shelf).map(x=>x.shelf);
+    assert.deepEqual(reads(),["tracks","albums","artists"]);
+    await f.library.foreground({trackId:"12"});
+    await f.library.enterCollection();
+    await f.read("mysongs");
+    await f.read("myalbums");
+    await f.read("myartists");
+    assert.equal(reads().length,3);
+    f.library.background();
+    await f.library.foreground({trackId:"12"});
+    assert.equal(reads().length,6);
+    f.host.logged=false;
+    f.library.observe();
+    await f.library.foreground({});
+    assert.equal(reads().length,6);
+});
+
+test("shelf and foreground share pending reads, later revisions and switched owners discard them",async()=>{
+    for(const why of ["overlap","edit","switch"]) {
+        const f=fixture();
+        await f.library.enterCollection();
+        const wait=Promise.withResolvers();
+        f.setChange(data=>data.shelf==="tracks" ? wait.promise.then(()=>data) : data);
+        const read=f.read("mysongs").catch(()=>null);
+        await tick();
+        const refresh=f.library.foreground({});
+        await tick();
+        if(why==="edit") await f.library.edit({type:"track",id:"1",favorite:false});
+        if(why==="switch") { f.host.libraryOwner="e2";f.library.observe(); }
+        wait.resolve();
+        await refresh;
+        const result=await read;
+        assert.equal(f.calls.filter(x=>x.shelf==="tracks").length,1);
+        assert.equal(!!result,why==="overlap");
+        assert.equal(f.events.some(([,b])=>b?.shelf==="tracks"),why==="overlap");
+    }
+});
+
+test("private ready foreground only reads favorite shelves", async()=>{
+    const f=fixture();
+    f.host.libraryStatus="ready";
+    f.library.observe();
+    f.setChange(body=>({...body,mode:"sync",status:"ready"}));
+    await f.library.foreground({});
+    assert.deepEqual(f.calls.map(x=>x.action),[undefined,"shelf","shelf","shelf"]);
+    assert.equal(f.events.filter(([,body])=>body?.shelf).length,3);
+});
+
+test("a hollow heart adds even during the RAM read, a solid one removes, failed writes preserve state",async()=>{
+    const buttons=[],changes=[],ram=Promise.withResolvers();
+    globalThis.document={createElement:()=>({dataset:{},setAttribute(k,v){this[k]=v;},
+        removeAttribute(k){delete this[k];},querySelector(){},append(){},remove(){}})};
+    let fail=false;
+    const f=createFavorites({root:{append(){},querySelectorAll(){return buttons;}},
+        account:()=>"a",library:{enabled:()=>true,edit:async change=>{
+            changes.push(change);
+            if(fail) throw Error();
+            f.acknowledge(change);
+        }},request:()=>ram.promise});
+    f.observe(true);
+    for(const type of ["track","album","artist"]) {
+        const el=f.button(type,"1");
+        buttons.push(el);
+        const click=async()=>{el.onclick({stopPropagation(){}});await tick();};
+        assert.equal(el["aria-pressed"],"false");
+        assert.equal(el.disabled,false);
+        await click();
+        assert.deepEqual(changes.at(-1),{type,id:"1",favorite:true});
+        assert.equal(el["aria-pressed"],"true");
+        fail=true;
+        await click();
+        assert.equal(el["aria-pressed"],"true");
+        fail=false;
+        await click();
+        assert.deepEqual(changes.at(-1),{type,id:"1",favorite:false});
+        assert.equal(el["aria-pressed"],"false");
+    }
+    ram.resolve({ok:true,headers:{get:()=>"a"},json:async()=>({track_ids:["1"],album_ids:["1"],artist_ids:["1"]})});
+    await tick();
+    assert.ok(buttons.every(el=>el["aria-pressed"]==="false"));
+    f.observe(false);
+    assert.ok(buttons.every(el=>el.hidden));
+    f.dispose();
+});
+
+test("overlapping foreground status failures settle and wait for the next foreground",async()=>{
+    const f=fixture(), wait=Promise.withResolvers();
+    await f.library.foreground({});
+    f.library.background();
+    f.setChange(()=>wait.promise);
+    const one=f.library.foreground({}), two=f.library.foreground({});
+    wait.reject(Error("offline"));
+    await Promise.all([one,two]);
+    await f.library.foreground({});
+    assert.equal(f.calls.length,5);
+    assert.equal(f.library.current().account,"a");
+});
+
+test("a foreground receipt updates mounted search rows in place and retains scroll",async()=>{
+    const f=fixture(),root=browseRoot();
+    const route={kind:"collection",shelf:"myalbums",collectionSearch:{scope:f.library.scope(),text:"match"}};
+    let title="Match before";
+    f.setChange(data=>data.shelf==="albums" ? {...data,collection:{albums:[{id:"9",title}]}} : data);
+    await f.library.foreground({});
+    await f.library.enterCollection();
+    const dispose=mountBrowse(root,{route,catalog:f.catalog,library:f.library});
+    await tick();
+    root.scrollTop=91;
+    const names=()=>descendants(root).filter(x=>x.tag==="strong").map(x=>x.textContent);
+    assert.deepEqual(names(),["Match before"]);
+    title="Match after";
+    f.library.background();
+    await f.library.foreground({});
+    await tick();
+    assert.deepEqual(names(),["Match after"]);
+    assert.equal(root.scrollTop,91);
+    assert.equal(route.collectionSearch.text,"match");
+    assert.equal(f.calls.filter(x=>x.shelf==="playlists").length,1);
+    dispose();
 });
