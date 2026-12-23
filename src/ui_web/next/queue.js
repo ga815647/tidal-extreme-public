@@ -73,7 +73,16 @@ function snapshot(body) {
         throw new IntentError("unconfirmed");
     }
     checkAvailability(tracks);
-    return {tracks, cursor, version};
+    const committed = {tracks, cursor, version};
+    if (body.pending_queue != null) {
+        const {target, tracks:rows, queue_index:index, queue_length:size} = body.pending_queue;
+        if (!/^[!-~]+$/.test(text(target)) || !Array.isArray(rows) || rows.length !== size ||
+            !position(index,size) || !rows.every(native) || !playable(rows[index]))
+            throw new IntentError("unconfirmed");
+        checkAvailability(rows);
+        committed.pending = {target, tracks:rows, cursor:index};
+    }
+    return committed;
 }
 
 // onChange refreshes playback after an acknowledgement. onQueueChange is
@@ -134,6 +143,7 @@ export function createQueue({request = fetch, onChange = () => {}, online = () =
     function checkEdit(intent, active) {
         const live = foreground();
         if (disposed || !active() || globalThis.document?.hidden) throw new IntentError("conflict");
+        if (current?.pending) throw new IntentError("pendingQueue");
         if (live?.phase === "idle" && live.queueIndex === null) throw new IntentError("emptyQueue");
         if (live?.pending && (intent.kind === "insertNext" || intent.kind === "moveNext"))
             throw new IntentError("pendingQueue");
@@ -188,6 +198,7 @@ export function createQueue({request = fetch, onChange = () => {}, online = () =
         const jump = intent.kind === "jump";
         const payload = jump ? null : replacement(intent, !online());
         if (jump) {
+            if (current?.pending) throw new IntentError("pendingQueue");
             if (!current || intent.version !== current.version || intent.cursor !== current.cursor ||
                 !position(intent.index, current.tracks.length) || !playable(current.tracks[intent.index])) {
                 await read().catch(() => {});
@@ -272,7 +283,7 @@ export function mountQueue(root, {queue, navigate, playback}) {
     status.setAttribute("role", "status");
     page.append(head, status, list);
     root.replaceChildren(page);
-    let first = true, closed = false, action = 0, closeMenu, receipt;
+    let first = true, closed = false, action = 0, closeMenu, receipt, pendingTarget;
     function clearReceipt() {
         receipt?.controls.remove();
         receipt = null;
@@ -358,22 +369,31 @@ export function mountQueue(root, {queue, navigate, playback}) {
             list.replaceChildren(...(receipt ? [receipt.controls,retry] : [retry]));
             return;
         }
-        const {tracks, cursor, version} = data;
+        const {pending,version} = data;
+        const {tracks,cursor} = pending || data;
+        if (pending?.target !== pendingTarget) {
+            pendingTarget = pending?.target;
+            first = true;
+            ++action;
+            clearReceipt();
+        }
         const live = playback?.get();
-        const after = live?.target && live.queueVersion === version && live.queueIndex === cursor ?
+        const after = !pending && live?.target && live.queueVersion === version && live.queueIndex === cursor ?
             protectedThrough(live) : Infinity;
         count.textContent = tracks.length + tr(" 首", tracks.length === 1 ? " track" : " tracks");
-        status.textContent = tracks.length ? "" : tr("佇列還沒有歌曲。", "Your queue is empty.");
-        if (tracks.some(track => !playable(track))) {
-            status.textContent = tr("部分歌曲無法在此播放。", "Some tracks cannot play here.");
-        }
+        const notices = [];
+        if (pending) notices.push(tr("準備中，暫時無法變更佇列。", "Preparing. Queue changes are temporarily unavailable."));
+        if (!tracks.length) notices.push(tr("佇列還沒有歌曲。", "Your queue is empty."));
+        if (tracks.some(track => !playable(track)))
+            notices.push(tr("部分歌曲無法在此播放。", "Some tracks cannot play here."));
+        status.textContent = notices.join(" ");
         let restore;
         const rows = tracks.map((track, index) => {
             const row = node("button");
             row.type = "button";
             row.dataset.queueIndex = String(index);
             if (focused?.queueIndex === String(index)) restore = row;
-            row.disabled = !playable(track);
+            row.disabled = !!pending || !playable(track);
             if (index === cursor) row.setAttribute("aria-current", "true");
             const art = node("span", "♪");
             const url = track && artwork(track);
@@ -389,7 +409,8 @@ export function mountQueue(root, {queue, navigate, playback}) {
             const copy = node("span");
             copy.append(node("strong", text(track?.title) || tr("無標題", "Untitled")), node("small", text(track?.artist)));
             row.append(node("small", String(index + 1)), art, copy);
-            if (index === cursor) row.append(node("small", tr("目前", "Current")));
+            if (index === cursor) row.append(node("small", pending ? tr("準備中", "Preparing") : tr("目前", "Current")));
+            if (pending) return row;
             row.addEventListener("click", async event => {
                 if (closed || row.disabled) return;
                 // A shorter queue can clamp scrollTop and expose a different

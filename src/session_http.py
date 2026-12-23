@@ -54,8 +54,19 @@ def _fill_id_rows(remote, tracks):
 
 
 def _queue(remote, status):
-    if remote.host and not remote._revoked and remote._io.authorized():
-        display = remote._display
+    display = remote._display if remote.host and not remote._revoked and remote._io.authorized() else None
+    body = _committed_queue(remote, status, display)
+    # Snapshot guards and restore always describe the committed queue. Only
+    # expand a staged selection on this explicit read, never on /status.
+    pending = status["pending"]
+    if display and pending and (rows := display.pending_rows(pending)):
+        body["pending_queue"] = dict(target=f"{remote._epoch}:{pending['request_id']}",
+                                     tracks=rows, queue_length=len(rows), queue_index=pending["cursor"])
+    return body
+
+
+def _committed_queue(remote, status, display):
+    if display:
         order = display.order
         if (order is not None and len(order) == len(status["tracks"]) == len(display.rows)
                 and all(display.rows[i]["id"] == tid for i, tid in zip(order, status["tracks"]))):

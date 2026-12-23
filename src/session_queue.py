@@ -282,6 +282,23 @@ def parse_selection(data, *, restore=False):
 
 
 class QueueDisplay:
+    def pending_rows(self, pending):
+        """Visible proposal only. Duplicate ranks follow Rust's original order."""
+        if not self.staged or self.staged[0] != pending["version"]:
+            return
+        selection = self.staged[1]
+        cursor = pending["cursor"]
+        if not 0 <= cursor < len(selection.order):
+            return
+        ranks, original = {}, []
+        for row in selection.rows:
+            tid = row["id"]
+            ranks[tid] = ranks.get(tid, 0) + 1
+            original.append(dict(row, occurrence=ranks[tid]))
+        selected = original[selection.order[cursor]]
+        if selected["id"] == str(pending["track_id"]) and selected["occurrence"] == pending["occurrence"]:
+            return [original[i] for i in selection.order]
+
     def pending_display(self, pending, known):
         # The committed cursor is intentionally unchanged until load succeeds.
         # Resolve the exact occurrence in the proposed visible order instead.

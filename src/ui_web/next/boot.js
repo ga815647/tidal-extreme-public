@@ -8,7 +8,7 @@ import {mountSettings} from "./settings.js?v=21";
 import {createCatalog} from "./catalog.js?v=9";
 import {createNucCatalog} from "./catalog-nuc.js?v=10";
 import {mountBrowse} from "./browse.js?v=35";
-import {createQueue,mountQueue} from "./queue.js?v=14";
+import {createQueue,mountQueue} from "./queue.js?v=15";
 
 const shell = `
 <header class="bar">
@@ -355,7 +355,7 @@ export function boot(root, dependencies = {}) {
         if (tab) navigate({kind:tab === "genre" ? "genres" : tab});
     });
     // A peer jump can arrive as a status change with no queue reorder event.
-    let target = null, cursor = null, queueVersion = null;
+    let target = null, cursor = null, queueVersion = null, pendingTarget;
     const stopCursor = playback.subscribe(snapshot => {
         // Includes an events-only ready after a foreground resume.
         if (!document.hidden) library?.foreground(snapshot);
@@ -366,7 +366,7 @@ export function boot(root, dependencies = {}) {
         // A selection may keep its target across preparation and commit.
         // Neither the track ID nor the target identifies the committed row.
         if (!remount && next === target && cursor === snapshot.queueIndex &&
-            queueVersion === snapshot.queueVersion) {
+            queueVersion === snapshot.queueVersion && pendingTarget === snapshot.pendingTarget) {
             // The foreground read may have rendered without move menus before
             // ready confirmed the same target. An outstanding read renders itself.
             if (resumingQueue && next) {
@@ -378,6 +378,7 @@ export function boot(root, dependencies = {}) {
         resumingQueue = false;
         cursor = snapshot.queueIndex;
         queueVersion = snapshot.queueVersion;
+        pendingTarget = snapshot.pendingTarget;
         target = next;
         // Drop stale rows on loss of proof. Remounting after recovery reads the
         // current absolute cursor even when a peer replayed the same track ID.

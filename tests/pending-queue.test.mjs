@@ -19,12 +19,11 @@ function element() {
 
 test("open queue switches to a read-only shuffled proposal, rolls back and commits", async t=>{
     globalThis.document = {...element(), createElement:element};
-    t.after(()=>{ delete globalThis.document; });
     const root = element();
     let body = old;
     const queue = createQueue({request:async()=>reply(body)});
     const close = mountQueue(root,{queue,playback:{get:()=>({target:"host:8",queueVersion:"old",queueIndex:0})}});
-    t.after(close);
+    t.after(()=>{ close(); delete globalThis.document; });
     await new Promise(resolve=>setImmediate(resolve));
     const [head,status,list] = root.children[0].children;
     const titles = ()=>list.children.map(row=>row.children[2].children[0].textContent);
