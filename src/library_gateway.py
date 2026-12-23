@@ -360,16 +360,20 @@ class _ShelfRead(_Read):
 
     def _rows(self, response, key, offset, size, total):
         page = response.json()
-        count, start, rows = page.get("totalNumberOfItems"), page.get("offset"), page.get("items")
-        if type(count) is not int or count < 0:
-            self._gap("invalid_total")
-        if total is not None and count != total:
-            self._gap("total_changed")
+        start, rows = page.get("offset"), page.get("items")
         if type(start) is not int or start != offset:
             self._gap("offset_mismatch")
-        if not isinstance(rows, list) or len(rows) > min(size, count - offset):
+        if not isinstance(rows, list) or len(rows) > size:
             self._gap("invalid_page")
-        if self.reported_total is None:
+        count = None
+        if key in ("playlists", "playlist"):
+            count = page.get("totalNumberOfItems")
+            if type(count) is not int or count < 0:
+                self._gap("invalid_total")
+            if total is not None and count != total:
+                self._gap("total_changed")
+            if offset + len(rows) > count:
+                self._gap("invalid_page")
             self.reported_total = count
         etag = _revision(response.headers.get("etag"))
         if self.revisions.setdefault(key, etag) != etag:
@@ -380,9 +384,12 @@ class _ShelfRead(_Read):
         def ids(rows):
             return tuple(_id(row.get("item", row).get("id")) for row in rows)
 
+        favorite = key in ("tracks", "albums", "artists")
         offset, checks, first = 0, [], ()
         while True:
             self.page += 1
+            if favorite and self.page > 1024:  # Bound a provider that never returns an end.
+                self._gap("page_limit")
             for attempt, size in enumerate((limit, max(1, limit // 2))):
                 try:
                     response = self.request("GET", path, params={"limit": size, "offset": offset})
@@ -391,35 +398,39 @@ class _ShelfRead(_Read):
                         raise
                     continue
                 total, rows = self._rows(response, key, offset, size, total)
-                if rows or offset == total:
+                if favorite or rows or offset == total:
                     break
-            # Only the second page of a small favorite shelf qualifies. The
-            # single reread confirms what is visible, never a missing ID.
-            if first and (not rows or ids(rows) == first[-len(rows):]):
+            # A short response may be a provider cap. Probe the next actual
+            # offset until empty. Some small shelves repeat just the tail:
+            # verify the original range before accepting that end marker.
+            if favorite and not rows:
+                break
+            if first and len(rows) < len(first) and ids(rows) == first[-len(rows):]:
                 reply = self.request("GET", path, params={"limit": limit, "offset": 0})
-                _, again = self._rows(reply, key, 0, limit, total)
+                _, again = self._rows(reply, key, 0, limit, None)
                 if ids(again) != first:
                     self._gap("recheck_changed")
-                self.cause = "repeated_suffix" if rows else "empty_after_retry"
-                raise _Failure("stable_subset")
+                break
             if not rows and offset < total:
                 self._gap("empty_after_retry")
-            if not self.revisions[key] and (offset or len(rows) < total):
+            if not self.revisions[key] and (favorite or offset or len(rows) < total):
                 checks.append((self.page, offset, len(rows), self._digest(rows)))
             yield from rows
-            first = ids(rows) if (not offset and key in ("tracks", "albums", "artists")
-                                  and rows and len(rows) + 1 == total <= limit) else ()
-            # A provider may silently cap the requested size. Never jump over
-            # missing positions or infer the end from a short response.
+            first = ids(rows) if favorite and not offset and len(rows) < limit else ()
             offset += len(rows)
             if offset == total:
                 break
 
         # A stable count alone cannot detect edits between pages. Recheck
         # the actual ranges, including provider caps smaller than our limit.
+        if favorite and len(checks) <= 1:
+            return
         for page, start, size, expected in reversed(checks):
             self.page, self.checking_offset = page, start
-            _, rows = self._page(key, path, size, start, total)
+            reply = self.request("GET", path, params={"limit": size, "offset": start})
+            _, rows = self._rows(reply, key, start, size, total)
+            if len(rows) != size:
+                self._gap("invalid_page")
             if self._digest(rows) != expected:
                 raise _Failure("revision_changed")
             self.checking_offset = None

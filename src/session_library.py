@@ -1,6 +1,5 @@
 """One session owner and its foreground TIDAL collection and edit requests."""
 
-import logging
 import re
 import threading
 from dataclasses import asdict, replace
@@ -12,8 +11,6 @@ from library_metadata import display_for, storable_snapshot
 from library_snapshot import Operation, Playlist, Snapshot, SyncError, read_problems
 from session_settings import error
 
-
-logger = logging.getLogger(__name__)
 
 PATH = "/api/settings/tidal-library"
 COLLECTION = PATH + "/collection"
@@ -186,6 +183,8 @@ class SessionLibrary:
         self._failed_removal = None
         self._directory = {}
         self._opened = {}
+        # Per-category RAM is independent of the strict sync baseline.
+        self._favorite_shelves = {}
         self.online = Snapshot()
         self._online_loaded = False
         self._known_absent = frozenset()
@@ -316,6 +315,7 @@ class SessionLibrary:
                     issues=[asdict(i) for i in issues])
 
     def _publish_ids(self, source):
+        self._favorite_shelves.clear()
         for kind in _KINDS:
             setattr(self.backend, f"fav_{kind}_ids", set(getattr(source, kind + "s")))
 
@@ -330,7 +330,19 @@ class SessionLibrary:
             complete = self.status in ("ready", "daily_failed") and self._current()
             ids = {kind + "_ids": list(getattr(self.backend, "fav_" + kind + "_ids", ())) if complete else []
                    for kind in _KINDS}
+        if complete or self.status in ("legacy", "off_confirmed", "initial"):
+            for kind, values in self._favorite_shelves.copy().items():
+                ids[kind + "_ids"] = list(values)
         return dict(ids, collection_complete=complete)
+
+    def _record_favorite(self, op):
+        if op.kind in self._favorite_shelves:
+            values = dict.fromkeys(self._favorite_shelves[op.kind])
+            if op.action == "add":
+                values[op.id] = None
+            else:
+                values.pop(op.id, None)
+            self._favorite_shelves[op.kind] = tuple(values)
 
     def _online_edit(self, result, op):
         if not self._online_loaded and op.kind in _KINDS:
@@ -352,10 +364,13 @@ class SessionLibrary:
         _require(not data and name in ("tracks", "albums", "artists", "playlists", "playlist")
                  and type(revision) is int and (name != "playlist" or isinstance(key, str)))
 
+        favorite = name in ("tracks", "albums", "artists")
+
         def guard():
             if not self._current():
                 raise SyncError("account_changed")
-            if self.status != "off_confirmed" or not self.can_start():
+            if (not self.can_start() or not favorite and self.status != "off_confirmed"
+                    or self.status in ("ready", "daily_failed") and not self._confirmed(self._view())):
                 raise SyncError("library_choice_required")
             if revision != self.revision:
                 raise SyncError("stale_revision")
@@ -407,10 +422,8 @@ class SessionLibrary:
                     self._opened[key] = (directory, source, ticket)
                     row["ticket"] = ticket
             field = "playlists" if name == "playlist" else name
-            if reason == "stable_subset":
-                logger.info("TIDAL stable_subset shelf=%s visible=%d reported=%d cause=%s",
-                            name, len(rows[field]), detail["reported_total"], detail["cause"])
-                detail = dict(reason=reason, page=0)
+            if favorite and not reason:
+                self._favorite_shelves[name[:-1]] = getattr(source, name)
             return dict(self._status(), shelf=name, shelf_complete=not reason, collection_complete=False,
                         collection={field: rows[field]}, issues=[asdict(i) for i in source.issues],
                         **detail)
@@ -570,6 +583,7 @@ class SessionLibrary:
         self.revision += 1
         if not local:
             if kind in _KINDS:
+                self._record_favorite(op)
                 ids = set(getattr(self.backend, f"fav_{kind}_ids", ()))
                 (ids.add if op.action == "add" else ids.discard)(op.id)
                 setattr(self.backend, f"fav_{kind}_ids", ids)
@@ -596,6 +610,7 @@ class SessionLibrary:
         action = "add" if data["favorite"] else "remove"
         op = Operation("remote", action, data["type"], data["id"], "")
         self._online_edit(_favorite(self.online, op), op)
+        self._record_favorite(op)
         if action == "remove":
             self._sort_fields.pop((op.kind, op.id), None)
         self.revision += 1

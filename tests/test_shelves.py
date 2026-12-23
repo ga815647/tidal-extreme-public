@@ -107,7 +107,7 @@ class Shelves(unittest.TestCase):
         self.rows["playlists/p/items"][0].update(created="2022-01-01T00:00:00Z")
         shelves = {name: self.read(name)["collection"][name]
                    for name in ("tracks", "albums", "artists", "playlists")}
-        self.assertEqual(len(self.calls), 4)
+        self.assertEqual([offset for _, _, offset in self.calls], [0, 1, 0, 1, 0, 1, 0])
         full = self.post(action="refresh")[1]
         self.assertTrue(full["collection_complete"])
         for collection in (shelves, full["collection"]):
@@ -172,79 +172,81 @@ class Shelves(unittest.TestCase):
         self.assertNotIn("added_at", self.read("playlists")["collection"]["playlists"][0])
         self.assertNotIn("added_at", self.post(action="refresh")[1]["collection"]["playlists"][0])
 
-    def test_small_stable_subset_requires_bounded_reread(self):
-        self.rows["favorites/tracks"] = [song(n) for n in range(1, 68)]
-        for suffix, cause, offsets in (([], "empty_after_retry", [0, 67, 67, 0]),
-                                       ([song(67)], "repeated_suffix", [0, 67, 0])):
-            with self.subTest(cause=cause):
+    def test_favorite_shelves_ignore_missing_malformed_and_changing_totals(self):
+        for shelf in ("tracks", "albums", "artists"):
+            with self.subTest(shelf=shelf):
                 self.calls.clear()
-                def visible(path, start, data):
-                    data.update(totalNumberOfItems=68, _etag="")
-                    if start:
-                        data.update(items=suffix)
-                self.change = visible
-                with self.assertLogs("session_library", level="INFO") as logged:
-                    result = self.read("tracks")
-                self.assertEqual([r.getMessage() for r in logged.records],
-                                 [f"TIDAL stable_subset shelf=tracks visible=67 reported=68 cause={cause}"])
+                def misreport(path, start, data):
+                    if start == 0:
+                        data.pop("totalNumberOfItems")
+                    else:
+                        data.update(totalNumberOfItems="wrong" if start < 103 else 0)
+                self.change = misreport
+                result = self.read(shelf)
+                self.assertTrue(result["shelf_complete"], result.get("reason"))
                 self.assertIsNone(result.get("reported_total"))
-                self.assertIsNone(result.get("cause"))
-                self.assertEqual((result["reason"], result["page"]), ("stable_subset", 0))
-                self.assertFalse(result["shelf_complete"])
-                self.assertEqual(len(result["collection"]["tracks"]), 67)
-                self.assertEqual([start for _, _, start in self.calls], offsets)
-                self.assertEqual(self.limits[-1], 100)
+                expected = [row["id"] for row in result["collection"][shelf]]
+                self.assertEqual(len(expected), len(self.rows["favorites/" + shelf]))
+                self.assertEqual(self.library.favorite_ids()[shelf[:-1] + "_ids"], expected)
+        self.assertFalse(self.library.favorite_ids()["collection_complete"])
+        self.assertFalse(self.library._online_loaded)
 
-    def test_multi_item_gap_stays_incomplete_even_if_first_page_would_repeat(self):
-        self.rows["favorites/tracks"] = [song(1)]
-        for total, suffix in ((100, []), (3, [song(1)])):
-            with self.subTest(total=total):
-                self.calls.clear()
-                def gap(path, start, data):
-                    data.update(totalNumberOfItems=total, _etag="")
-                    if start:
-                        data.update(items=suffix)
-                self.change = gap
-                result = self.read("tracks")
-                self.assertEqual((result["reason"], result["page"]), ("incomplete_page", 2))
-                self.assertFalse(result["shelf_complete"])
-                self.assertEqual(result["reported_total"], total)
-                self.assertEqual(len(result["collection"]["tracks"]), 1)
-                self.assertEqual(sum(start == 0 for _, _, start in self.calls), 1)
+    def test_failed_read_preserves_ids_and_confirmed_edits_win(self):
+        self.rows["favorites/tracks"] = [song(5)]
+        self.read("tracks")
+        self.change = lambda path, start, data: data.update(offset=-1) if path == "favorites/tracks" else None
+        self.assertFalse(self.read("tracks")["shelf_complete"])
+        self.assertEqual(self.library.favorite_ids()["track_ids"], ["5"])
+        self.change = lambda *args: None
+        for favorite in (False, True):
+            self.assertEqual(self.post(action="edit", type="track", id="5", favorite=favorite)[0], 200)
+            self.assertEqual(self.library.favorite_ids()["track_ids"], ["5"] if favorite else [])
 
-    def test_unstable_or_malformed_gap_is_not_a_stable_subset(self):
+    def test_favorites_ignore_overstated_counts_only_for_browsing(self):
+        self.rows["favorites/tracks"] = [song(n) for n in range(1, 68)]
+        self.change = lambda path, start, data: data.update(totalNumberOfItems=680, _etag="")
+        result = self.read("tracks")
+        self.assertTrue(result["shelf_complete"])
+        self.assertEqual(len(result["collection"]["tracks"]), 67)
+        self.assertEqual([offset for _, _, offset in self.calls], [0, 67])
+        self.assertEqual(self.post(action="refresh")[1]["reason"], "incomplete_page")
+        self.assertFalse(self.read("playlists")["shelf_complete"])
+
+    def test_capped_pages_ignore_low_total_and_detect_duplicate(self):
+        def cap(path, start, data):
+            data.update(totalNumberOfItems=1, items=data["items"][:40])
+        self.change = cap
+        self.assertEqual(len(self.read("tracks")["collection"]["tracks"]), 103)
+        self.assertEqual([offset for _, _, offset in self.calls], [0, 40, 80, 103])
+        self.rows["favorites/tracks"][40] = song(5)
+        self.assertFalse(self.read("tracks")["shelf_complete"])
+        self.assertEqual(len(self.library.favorite_ids()["track_ids"]), 103)
+
+    def test_verified_repeated_tail_is_an_end_but_drift_is_not(self):
         self.rows["favorites/tracks"] = [song(1), song(2)]
-        for patch, cause in (({"items": [song(2), song(1)]}, "recheck_changed"),
-                             ({"totalNumberOfItems": 4}, "total_changed"),
-                             ({"offset": 1}, "offset_mismatch"),
-                             ({"_etag": "new"}, "revision_changed")):
-            with self.subTest(patch=patch):
-                self.calls.clear()
-                def drift(path, start, data):
-                    data.update(totalNumberOfItems=3)
-                    if len(self.calls) == 4:
-                        data.update(patch)
-                self.change = drift
-                result = self.read("tracks")
-                self.assertEqual((result.get("reported_total"), result.get("cause")), (3, cause))
-                self.assertFalse(result["shelf_complete"])
-                self.assertNotEqual(result["reason"], "stable_subset")
-                self.assertEqual(len(self.calls), 4)
+        for drift in (False, True):
+            self.calls.clear()
+            def suffix(path, start, data):
+                if start:
+                    data.update(items=[song(2)])
+                elif drift and len(self.calls) > 1:
+                    data.update(items=[song(3), song(2)])
+            self.change = suffix
+            result = self.read("tracks")
+            self.assertEqual(result["shelf_complete"], not drift)
+            self.assertEqual([offset for _, _, offset in self.calls], [0, 2, 0])
+            self.assertEqual(self.library.favorite_ids()["track_ids"], ["1", "2"])
 
-    def test_other_duplicates_and_larger_totals_do_not_trigger_initial_reread(self):
-        self.rows["favorites/tracks"] = [song(1), song(2)]
-        for total, suffix, cause in ((3, [song(1)], "duplicate"), (101, [], "empty_after_retry")):
-            with self.subTest(total=total):
-                self.calls.clear()
-                def gap(path, start, data):
-                    data.update(totalNumberOfItems=total)
-                    if start:
-                        data.update(items=suffix)
-                self.change = gap
-                result = self.read("tracks")
-                self.assertEqual((result.get("reported_total"), result.get("cause")), (total, cause))
-                self.assertEqual(result["reason"], "incomplete_page")
-                self.assertEqual(sum(start == 0 for _, _, start in self.calls), 1)
+    def test_sync_membership_does_not_publish_a_snapshot_or_enable_playlist_browsing(self):
+        self.library.status = "ready"
+        self.library._confirmed = lambda view: True
+        self.assertTrue(self.read("albums")["shelf_complete"])
+        self.assertEqual(self.library.favorite_ids()["album_ids"], ["7"])
+        self.assertFalse(self.library.online.albums)
+        self.assertEqual(self.post(action="shelf", shelf="playlists", revision=0)[0], 409)
+        self.library._confirmed = lambda view: False
+        self.assertEqual(self.post(action="shelf", shelf="tracks", revision=0)[0], 409)
+        self.assertTrue(all(path == "favorites/albums" for _, path, _ in self.calls))
 
     def test_provider_denial_never_returns_a_partial_collection(self):
         self.change = lambda path, start, data: data.update(_status=401) if start else None
@@ -265,7 +267,7 @@ class Shelves(unittest.TestCase):
         self.change = cap
         result = self.read("tracks")
         self.assertTrue(result["shelf_complete"])
-        self.assertEqual([offset for _, _, offset in self.calls], [0, 3, 6, 6, 3, 0])
+        self.assertEqual([offset for _, _, offset in self.calls], [0, 3, 6, 8, 6, 3, 0])
         self.assertEqual(self.limits[-3:], [2, 3, 3])
         self.assertEqual(len(result["collection"]["tracks"]), 8)
 
@@ -280,7 +282,7 @@ class Shelves(unittest.TestCase):
         self.assertEqual((result["reason"], result["page"]), ("revision_changed", 2))
         self.assertEqual(len(result["collection"]["tracks"]), 40)
         self.assertEqual(result["collection"]["tracks"][0]["id"], "1")
-        self.assertEqual([offset for _, _, offset in self.calls], [0, 40, 80, 80, 40])
+        self.assertEqual([offset for _, _, offset in self.calls], [0, 40, 80, 103, 80, 40])
 
     def test_transient_provider_failure_retries_only_bad_page(self):
         def fail(path, start, data):
@@ -288,27 +290,19 @@ class Shelves(unittest.TestCase):
                 data["_status"] = 503
         self.change = fail
         self.assertTrue(self.read("tracks")["shelf_complete"])
-        self.assertEqual([n for _, _, n in self.calls], [0, 100, 100])
+        self.assertEqual([n for _, _, n in self.calls], [0, 100, 100, 103])
 
     def test_silent_cap_and_strict_refresh(self):
         self.change = lambda path, start, data: data.update(items=data["items"][:40])
         result = self.read("tracks")
         self.assertTrue(result["shelf_complete"])
         self.assertEqual([v["id"] for v in result["collection"]["tracks"]], list(map(str, range(1, 104))))
-        self.assertEqual([n for _, _, n in self.calls], [0, 40, 80])
+        self.assertEqual([n for _, _, n in self.calls], [0, 40, 80, 103])
         self.assertEqual(self.post(action="refresh")[1]["reason"], "incomplete_page")
         self.assertFalse(self.library.favorite_ids()["collection_complete"])
 
-    def test_transient_gap_only_retries_failed_offset(self):
-        def gap(path, start, data):
-            if start == 100 and len(self.calls) == 2:
-                data["items"] = []
-        self.change = gap
-        self.assertTrue(self.read("tracks")["shelf_complete"])
-        self.assertEqual([n for _, _, n in self.calls], [0, 100, 100])
-
     def test_incomplete_page_keeps_prefix_other_shelves_work(self):
-        self.change = lambda path, start, data: data.update(items=[]) if start else None
+        self.change = lambda path, start, data: data.update(items=None) if start else None
         result = self.read("tracks")
         self.assertEqual((result["shelf_complete"], result["page"], result["reason"]), (False, 2, "incomplete_page"))
         self.assertEqual(len(result["collection"]["tracks"]), 100)
@@ -317,8 +311,8 @@ class Shelves(unittest.TestCase):
         self.assertEqual(self.read("artists")["collection"]["artists"][0]["id"], "8")
         self.assertTrue(self.library.can_start())
 
-    def test_count_drift_wrong_offset_and_repeated_rows_fail_closed(self):
-        for bad in (dict(totalNumberOfItems=100, items=[]), dict(offset=99), dict(items=[song(1)])):
+    def test_malformed_items_wrong_offset_and_repeated_rows_fail_closed(self):
+        for bad in (dict(items={}), dict(offset=99), dict(items=[song(1)])):
             self.change = lambda path, start, data: data.update(bad) if start else None
             result = self.read("tracks")
             self.assertFalse(result["shelf_complete"])
