@@ -8,6 +8,7 @@ import json
 import re
 from copy import copy
 from dataclasses import dataclass, replace
+from datetime import datetime
 from functools import partial
 from types import SimpleNamespace
 
@@ -97,14 +98,16 @@ def _artwork(item, *keys, wide=False):
     return ""
 
 
-def _playlist_details(row, owner):
-    item = row["playlist"]
-    # playlist_and_favorite_playlists puts the collection date on the wrapper.
-    added = row.get("created")
-    if added is None and owner:
-        added = item.get("createdAt") or item.get("created")
-    return {**_details("playlist", item), "added_at": added,
-            "last_updated": item.get("lastUpdated")}
+def _sort_date(value):
+    if not isinstance(value, str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+            r"(?:[.][0-9]{1,9})?(?:Z|[+-][0-9]{2}:?[0-5][0-9]))?", value):
+        return None
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return value
 
 
 def _details(kind, item):
@@ -207,6 +210,29 @@ class _Read:
         self.issues = []
         self.revisions = {}
         self.display = {}
+        self.sort_fields = {}
+
+    def _sort(self, kind, item_id, row, item, owner=False):
+        # The SDK uses the outer created as dateAdded. A followed playlist's
+        # own creation time tells us nothing about when the user saved it.
+        fields = {}
+        added = row.get("created") if row is not item else None
+        if kind == "playlist":
+            if added is None and owner:
+                added = item.get("createdAt") or item.get("created")
+            if modified := _sort_date(item.get("lastUpdated")):
+                fields["last_updated"] = modified
+        elif kind == "album":
+            if release := _sort_date(item.get("releaseDate")):
+                fields["release_date"] = release
+        elif kind == "track" and isinstance(item.get("album"), dict):
+            title = item["album"].get("title")
+            if valid_display_text(title) and len(title) <= 512:
+                fields["album"] = title.strip()
+        if date := _sort_date(added):
+            fields["added_at"] = date
+        if fields:
+            self.sort_fields[kind, item_id] = fields
 
     def _page(self, key, path, limit, offset, total):
         reply = self.request("GET", path, params={"limit": limit, "offset": offset})
@@ -270,15 +296,9 @@ class _Read:
             reason = "availability_unknown"
         else:
             # Later playlist occurrences may omit fields from this same read.
-            details = self.display.setdefault((kind, item_id), {})
-            details.update(_details(kind, item))
+            self.display.setdefault((kind, item_id), {}).update(_details(kind, item))
             if not key:
-                if "item" in row:
-                    details["added_at"] = row.get("created")
-                if kind == "album":
-                    details["release_date"] = item.get("releaseDate")
-                if kind == "track" and isinstance(item.get("album"), dict):
-                    details["album"] = item["album"].get("title")
+                self._sort(kind, item_id, row, item)
             return item_id
         self.issues.append(Issue(kind, item_id, reason, key, position, reason == "unavailable"))
         return "" if not key and reason == "unsupported_type" else item_id
@@ -305,8 +325,10 @@ class _Read:
             if not _uuid(uuid) or uuid in seen or not isinstance(data["title"], str):
                 raise _Failure("invalid_playlist")
             seen.add(uuid)
+            if artwork := _details("playlist", data):
+                self.display["playlist", uuid] = artwork
             owner = _owned(str(self.user.id), (data.get("creator") or {}).get("id"), data.get("type"))
-            self.display["playlist", uuid] = _playlist_details(row, owner)
+            self._sort("playlist", uuid, row, data, owner)
             if owner is None:
                 self.issues.append(Issue("playlist", uuid, "missing_creator", uuid))
             counts = _counts(data)
@@ -424,7 +446,8 @@ class _ShelfRead(_Read):
                     owner = _owned(str(self.user.id), (data.get("creator") or {}).get("id"), data.get("type"))
                     self.counts[uuid] = _counts(data)
                     playlists[uuid] = Playlist(uuid, data["title"], uuid=uuid, owned=owner)
-                    self.display["playlist", uuid] = _playlist_details(row, owner)
+                    self.display["playlist", uuid] = _details("playlist", data)
+                    self._sort("playlist", uuid, row, data, owner)
                 elif shelf == "playlist":
                     item = self.item(row, key=key, position=len(tracks) + 1)
                     if not item:
@@ -468,6 +491,7 @@ class Gateway:
         self._account = account_key(self._id)
         self.ends = {}
         self.display = {}
+        self.sort_fields = {}
         self._version = ""
 
     def account(self) -> str:
@@ -503,11 +527,13 @@ class Gateway:
         return view
 
     def shelf(self, name, directory):
+        self.sort_fields = {}
         try:
             read = _ShelfRead(self._view())
             result, reason = read.browse(name, directory)
             if not self.account() or reason in ("account_changed", "unauthorized"):
                 raise _Failure(reason or "account_changed")
+            self.sort_fields = read.sort_fields
             return result, read.display, read.counts, dict(
                 reason=reason, page=read.page if reason else 0,
                 reported_total=read.reported_total, cause=read.cause or reason)
@@ -515,7 +541,7 @@ class Gateway:
             raise SyncError(str(exc)) from None
 
     def snapshot(self) -> Snapshot:
-        self.ends, self.display, self._version = {}, {}, ""
+        self.ends, self.display, self.sort_fields, self._version = {}, {}, {}, ""
         try:
             read = _Read(self._view())
             ids = {name: read.favorites(name) for name in ("tracks", "albums", "artists")}
@@ -527,7 +553,7 @@ class Gateway:
             version = hashlib.sha256(json.dumps(revision, sort_keys=True).encode()).hexdigest()
             if not self.account():
                 raise _Failure("account_changed")
-            self.ends, self.display = read.ends, read.display
+            self.ends, self.display, self.sort_fields = read.ends, read.display, read.sort_fields
             if result.complete or all(i.unavailable for i in result.issues):
                 self._version = version
             return replace(result, version=version)

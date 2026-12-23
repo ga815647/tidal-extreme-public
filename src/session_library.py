@@ -136,7 +136,7 @@ def _summary(p, *, remote=False):
     return value
 
 
-def _collection(snapshot, display):
+def _collection(snapshot, display, sort_fields):
     def row(kind, item):
         result = dict(id=item, type=kind, **display.get((kind, item), {}))
         if cover_id := result.pop("cover_id", None):
@@ -145,14 +145,8 @@ def _collection(snapshot, display):
 
     def playlist(p):
         tracks = [dict(row("track", item), position=n) for n, item in enumerate(p.tracks, 1)]
-        for track in tracks:
-            track.pop("added_at", None)
-            track.pop("album", None)
-        result = dict(_summary(p), tracks=tracks)
+        result = dict(_summary(p), tracks=tracks, **sort_fields.get(("playlist", p.uuid), {}))
         artwork = display.get(("playlist", p.uuid), {})
-        for field in ("added_at", "last_updated"):
-            if field in artwork:
-                result[field] = artwork[field]
         square = artwork.get("cover_id")
         wide = artwork.get("wide_id")
         if square or wide:
@@ -164,7 +158,8 @@ def _collection(snapshot, display):
             result["image_url"] = cover
         return result
 
-    result = {kind + "s": [row(kind, item) for item in getattr(snapshot, kind + "s")]
+    result = {kind + "s": [{**row(kind, item), **sort_fields.get((kind, item), {})}
+                           for item in getattr(snapshot, kind + "s")]
               for kind in _KINDS}
     result["playlists"] = [playlist(p) for p in snapshot.playlists]
     return result
@@ -210,6 +205,17 @@ class SessionLibrary:
         self._restore()
         if self.status == "ready":
             self._publish_ids(self._view().local)
+
+    # The online and sync editions both replace display on restore. Keep
+    # collection sort metadata in RAM only, scoped to that same lifetime.
+    @property
+    def display(self):
+        return self._display
+
+    @display.setter
+    def display(self, labels):
+        self._display = labels
+        self._sort_fields = {}
 
     def _view(self):
         return None
@@ -305,7 +311,7 @@ class SessionLibrary:
             source, issues = view.local, view.unresolved
         # The initial OFF/legacy buffer may contain just one acknowledged edit.
         # Only a successful whole read can establish its membership and counts.
-        return dict(status, collection=_collection(source, self.display), checked=checked,
+        return dict(status, collection=_collection(source, self.display, self._sort_fields), checked=checked,
                     collection_complete=source is not self.online or self._online_loaded,
                     issues=[asdict(i) for i in issues])
 
@@ -327,11 +333,6 @@ class SessionLibrary:
         return dict(ids, collection_complete=complete)
 
     def _online_edit(self, result, op):
-        # An edit receipt does not tell us a new provider timestamp.
-        if op.kind == "playlist":
-            self.display.get(("playlist", op.remote_uuid), {}).pop("last_updated", None)
-        elif op.action == "remove":
-            self.display.get((op.kind, op.id), {}).pop("added_at", None)
         if not self._online_loaded and op.kind in _KINDS:
             key = {(op.kind, op.id)}
             self._known_absent = (self._known_absent | key if op.action == "remove"
@@ -377,7 +378,8 @@ class SessionLibrary:
             guard()
             if gateway.account() != self.key:
                 raise SyncError("account_changed")
-            rows = _collection(source, display_for(source, labels, self.display))
+            rows = _collection(source, display_for(source, labels, self.display),
+                               getattr(gateway, "sort_fields", {}))
             if name == "playlists":
                 entries = {p.key: (p, counts[p.key]) for p in source.playlists}
                 self._directory = {**self._directory, **entries} if reason else entries
@@ -443,6 +445,7 @@ class SessionLibrary:
                         raise SyncError("market_changed")
                     self.failure = ""
                     self._accept_read(view, fresh, gateway)
+                    self._sort_fields = getattr(gateway, "sort_fields", {}).copy()
                     source = self._source()
                     self._unchecked_playlists.clear()
                     self._failed_removal = None
@@ -524,6 +527,7 @@ class SessionLibrary:
                     self.revision += 1
                     self._unchecked_playlists[op.id] = op.playlist if whole and view and receipt.uncertain else None
                 return error("favorite_unconfirmed" if favorite else self.failure, 502)
+        sort_fields = self._sort_fields
         if whole:
             if view:
                 view = _removed(view, op.id)
@@ -532,7 +536,7 @@ class SessionLibrary:
                 result = _without_playlist(self.online if scoped else source, op.id)
                 self._opened.pop(op.id, None)
                 self._directory.pop(op.id, None)
-                self.display = display_for(result, self.display, {})
+                self.display = display_for(result, {}, self.display)
         elif kind == "playlist":
             playlist = op.playlist
             if not local:
@@ -552,6 +556,17 @@ class SessionLibrary:
             self._commit(replace(view, local=result), display={} if prune else None)
         else:
             self._online_edit(result, op)
+        # A confirmed edit may prune display, but unrelated rows still
+        # have the same provider dates. Never invent an edit timestamp.
+        self._sort_fields = sort_fields
+        if kind == "playlist":
+            key = (kind, op.remote_uuid)
+            if whole:
+                sort_fields.pop(key, None)
+            elif key in sort_fields:
+                sort_fields[key] = {k: v for k, v in sort_fields[key].items() if k != "last_updated"}
+        elif op.action == "remove":
+            sort_fields.pop((kind, op.id), None)
         self.revision += 1
         if not local:
             if kind in _KINDS:
@@ -581,6 +596,8 @@ class SessionLibrary:
         action = "add" if data["favorite"] else "remove"
         op = Operation("remote", action, data["type"], data["id"], "")
         self._online_edit(_favorite(self.online, op), op)
+        if action == "remove":
+            self._sort_fields.pop((op.kind, op.id), None)
         self.revision += 1
 
     def favorite(self, data):

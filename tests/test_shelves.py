@@ -78,6 +78,23 @@ class Shelves(unittest.TestCase):
         self.assertFalse(result["collection_complete"])
         return result
 
+    def test_sorting_does_not_change_queue_or_persisted_display_fields(self):
+        gateway = self.library._gateway()
+        self.rows["favorites/tracks"] = [song(5), song(6)]
+        before = gateway.snapshot()
+        self.rows["favorites/tracks"][0].update(created="2025-01-01T00:00:00Z")
+        self.rows["favorites/tracks"][0]["item"]["album"] = {"title": "Spring"}
+        self.rows["favorites/tracks"][1].update(created={"private": "bad"})
+        self.rows["favorites/tracks"][1]["item"]["album"] = {"title": "https://example.invalid"}
+        self.rows["favorites/albums"][0]["item"]["releaseDate"] = "2025-01-01"
+        self.rows["playlistsAndFavoritePlaylists"][0].update(created="2025-02-01T00:00:00Z")
+        self.assertEqual(gateway.snapshot().version, before.version)
+        self.post(action="refresh")
+        for display in (gateway.display, self.library.display):
+            for fields in display.values():
+                self.assertFalse(fields.keys() & {"added_at", "album", "release_date", "last_updated"},
+                                 fields)
+
     def test_sort_fields_survive_shelf_and_full_reads_without_playlist_occurrence_dates(self):
         added = "2026-03-10T12:34:56.123+08:00"
         self.rows["favorites/tracks"] = [dict(song(5), created=added)]
@@ -128,11 +145,15 @@ class Shelves(unittest.TestCase):
 
     def test_readding_a_track_does_not_reuse_its_old_collection_date(self):
         self.rows["favorites/tracks"] = [dict(song(5), created="2020-01-01T00:00:00Z")]
+        self.rows["favorites/artists"][0].update(created="2024-11-01T00:00:00Z")
         self.post(action="refresh")
         for favorite in (False, True):
             code, result = self.post(action="edit", type="track", id="5", favorite=favorite)
             self.assertEqual(code, 200, result)
         self.assertNotIn("added_at", result["collection"]["tracks"][0])
+        self.assertEqual(result["collection"]["artists"][0]["added_at"], "2024-11-01T00:00:00Z")
+        self.library.restore_login()
+        self.assertNotIn("added_at", self.library._results()["collection"]["artists"][0])
 
     def test_playlist_edit_expires_the_previous_modified_date(self):
         self.rows["playlists/p/items"] = [song(5), song(6)]
