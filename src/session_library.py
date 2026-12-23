@@ -1,5 +1,6 @@
 """One session owner and its foreground TIDAL collection and edit requests."""
 
+import logging
 import re
 import threading
 from dataclasses import asdict, replace
@@ -11,6 +12,8 @@ from library_metadata import display_for, storable_snapshot
 from library_snapshot import Operation, Playlist, Snapshot, SyncError, read_problems
 from session_settings import error
 
+
+logger = logging.getLogger(__name__)
 
 PATH = "/api/settings/tidal-library"
 COLLECTION = PATH + "/collection"
@@ -391,6 +394,10 @@ class SessionLibrary:
                     self._opened[key] = (directory, source, ticket)
                     row["ticket"] = ticket
             field = "playlists" if name == "playlist" else name
+            if reason == "stable_subset":
+                logger.info("TIDAL stable_subset shelf=%s visible=%d reported=%d cause=%s",
+                            name, len(rows[field]), detail["reported_total"], detail["cause"])
+                detail = dict(reason=reason, page=0)
             return dict(self._status(), shelf=name, shelf_complete=not reason, collection_complete=False,
                         collection={field: rows[field]}, issues=[asdict(i) for i in source.issues],
                         **detail)

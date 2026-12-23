@@ -111,17 +111,37 @@ function browseRoot() {
     return element();
 }
 
-test("a stable subset shows visible and reported counts without claiming all tracks",async()=>{
+test("verified visible tracks use the ordinary count and play action with either host version",async()=>{
+    for (const diagnostics of [{page:0},{reported_total:68,page:2,cause:"empty_after_retry"}]) {
+        const f=fixture(), root=browseRoot();
+        const tracks=Array.from({length:67},(_,i)=>({id:String(i+1)}));
+        f.setChange(data=>data.shelf==="tracks" ? {...data,...diagnostics,collection:{tracks},
+            reason:"stable_subset",shelf_complete:false} : data);
+        await f.library.enterCollection();
+        const dispose=mountBrowse(root,{route:{kind:"collection",shelf:"mysongs"},catalog:f.catalog,library:f.library});
+        await new Promise(resolve=>setImmediate(resolve));
+        const page=root.children[0].children, status=page.find(el=>el.className==="b-status");
+        assert.match(page[0].children[1].textContent,/^67 (首|tracks)$/);
+        assert.equal(status.textContent,"");
+        assert.equal(status.children.length,0);
+        assert.match(page.at(-1).children[0].children[0].textContent,/^(播放全部|Play all)$/);
+        assert.equal(f.events.at(-1)[1].shelf_complete,false);
+        dispose();
+    }
+});
+
+test("a real gap still warns and offers playback of loaded tracks only",async()=>{
     const f=fixture(), root=browseRoot();
-    f.setChange(data=>data.shelf==="tracks" ? {...data,collection:{tracks:Array.from({length:67},(_,i)=>({id:String(i+1)}))},
-        reported_total:68,page:2,cause:"empty_after_retry",reason:"stable_subset",shelf_complete:false} : data);
+    f.setChange(data=>data.shelf==="tracks" ? {...data,reported_total:2,page:2,
+        reason:"incomplete_page",shelf_complete:false} : data);
     await f.library.enterCollection();
     const dispose=mountBrowse(root,{route:{kind:"collection",shelf:"mysongs"},catalog:f.catalog,library:f.library});
     await new Promise(resolve=>setImmediate(resolve));
-    const status=root.children[0].children.find(el=>el.className==="b-status");
-    assert.match(status.textContent,/67.*TIDAL.*68/);
-    assert.doesNotMatch(status.textContent,/缺頁|Incomplete results/);
+    const page=root.children[0].children, status=page.find(el=>el.className==="b-status");
+    assert.match(page[0].children[1].textContent,/數量未確認|Count unknown/);
+    assert.match(status.textContent,/TIDAL.*2/);
     assert.ok(status.children.some(el=>/重試|Retry/.test(el.textContent)));
+    assert.match(page.at(-1).children[0].children[0].textContent,/播放已載入的歌曲|Play loaded tracks/);
     dispose();
 });
 

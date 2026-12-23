@@ -57,6 +57,11 @@ function genreArtwork(items) {
 const labels = {radio:tr("個人電台", "My radio"), genres:tr("探索曲風", "Explore genres"), search:tr("搜尋", "Search"), artist:tr("歌手", "Artists"), album:tr("專輯", "Albums"), collection:tr("我的收藏", "My collection"),
     playlist:tr("歌單", "Playlists"), genre:tr("曲風", "Genres"), mix:"Mix", trackRadio:tr("歌曲電台", "Track radio"), artistRadio:tr("歌手電台", "Artist radio")};
 const filters = {all:tr("全部", "All"), playlist:tr("歌單", "Playlists"), album:tr("專輯", "Albums"), track:tr("單曲", "Singles")};
+// A verified visible subset has an ordinary display count. Membership and
+// search still require a complete shelf before proving absence.
+const visibleSubset = snapshot => snapshot?.reason === "stable_subset" &&
+    snapshot.shelf_complete === false && !snapshot.previous &&
+    ["tracks","albums","artists"].includes(snapshot.shelf) && snapshot.collection[snapshot.shelf]?.length > 0;
 const unavailable = item => item.playable === false || item.available === false || item.unavailable;
 
 const fold = value => (value || "").normalize("NFKD").toLowerCase()
@@ -554,7 +559,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
                 route.scrollTop = 0;
                 render(data);
             }));
-        } else if (start) actions.append(button(data.library?.shelf_complete === false ?
+        } else if (start) actions.append(button(data.library?.shelf_complete === false && !visibleSubset(data.library) ?
             tr("播放已載入的歌曲", "Play loaded tracks") : tr("播放全部", "Play all"), () => play(start,items), "b-play"));
         if (kind === "album" && favorites?.enabled()) actions.append(favorites.button("album",route.id));
         if (["album","playlist","mix"].includes(kind)) detailOptions(actions,data,start && items);
@@ -620,6 +625,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
         if (kind !== "radio" && !albums) targets.clear();
         message("");
         const {items,library:snapshot} = data;
+        const verified = visibleSubset(snapshot);
         if (route.library) title.textContent = collectionTitle = data.playlist.name || tr("無標題", "Untitled");
         if (data.hidden) return message(tr("目前未啟用個人電台。", "Personal radio is disabled."));
         if (detail && kind !== "genre") count.textContent = items.length + tr(" 首", items.length === 1 ? " track" : " tracks");
@@ -639,9 +645,9 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
                 label.textContent = results && !(incomplete && route.shelf === collectionShelves[i][0]) ?
                     results.counts[i] : "";
             });
-            count.textContent = incomplete ? tr("數量未確認", "Count unknown") :
+            count.textContent = incomplete && !verified ? tr("數量未確認", "Count unknown") :
                 items.length + (songs ? tr(" 首", items.length === 1 ? " track" : " tracks") : albums ? tr(" 張", items.length === 1 ? " album" : " albums") : artists ? tr(" 位", items.length === 1 ? " artist" : " artists") : tr(" 份", items.length === 1 ? " playlist" : " playlists"));
-            if (incomplete && !rows.length) message(tr("尚未取得完整收藏，請下次進入時核對。", "Collection incomplete. Check again next time you open it."));
+            if (incomplete && !verified && !rows.length) message(tr("尚未取得完整收藏，請下次進入時核對。", "Collection incomplete. Check again next time you open it."));
             else if (results && !rows.length) message(tr("這個分類沒有符合的收藏。", "No matches in this category."));
             else if (songs) details({...data,items:rows});
             else if (!rows.length) message(albums ? tr("還沒有收藏專輯。", "No favorite albums yet.") : artists ? tr("還沒有收藏歌手。", "No favorite artists yet.") : tr("還沒有歌單。", "No playlists yet."));
@@ -659,7 +665,7 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
             title.textContent = data.title || route.title || labels.genre;
             genre(data);
         } else details(data);
-        if (snapshot && !snapshot.checking) {
+        if (snapshot && !snapshot.checking && !verified) {
             if (snapshot.mode === "sync" && snapshot.status !== "initial") {
                 if (snapshot.status === "daily_failed" || snapshot.refreshFailed) message(tr("無法同步", "Unable to sync"));
             } else if (snapshot.shelf_complete === false) {
@@ -668,13 +674,12 @@ export function mountBrowse(root, {route = {kind:"radio"}, catalog, navigate, qu
                 const where = snapshot.page ? tr("第 "+snapshot.page+" 頁", "Page "+snapshot.page) : "";
                 const total = snapshot.reported_total, visible = items.length;
                 const known = !snapshot.previous && Number.isSafeInteger(total) && total > visible;
-                const stable = known && snapshot.reason === "stable_subset";
                 const unit = {tracks:" 首",albums:" 張",artists:" 位",playlists:" 份",playlist:" 首"}[snapshot.shelf];
-                count.textContent = stable ? "" : tr("數量未確認", "Count unknown");
+                count.textContent = tr("數量未確認", "Count unknown");
                 const summary = known ? tr("已顯示 "+visible+unit+"，TIDAL 回報 "+total+unit,
                     "Showing "+visible+" · TIDAL reports "+total) : snapshot.previous ?
                     tr("顯示上次核對的資料。", "Showing last checked results.") : tr("資料不完整。", "Incomplete results.");
-                message(stable ? summary : [section,where,summary].filter(Boolean).join(" · "));
+                message([section,where,summary].filter(Boolean).join(" · "));
                 status.append(button(tr("重試", "Retry"),()=>load()));
             } else if (snapshot.reason) message(library.explain(snapshot.reason));
         }

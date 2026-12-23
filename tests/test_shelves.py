@@ -86,9 +86,13 @@ class Shelves(unittest.TestCase):
                     if start:
                         data.update(items=suffix)
                 self.change = visible
-                result = self.read("tracks")
-                self.assertEqual((result.get("reported_total"), result.get("cause")), (68, cause))
-                self.assertEqual((result["reason"], result["page"]), ("stable_subset", 2))
+                with self.assertLogs("session_library", level="INFO") as logged:
+                    result = self.read("tracks")
+                self.assertEqual([r.getMessage() for r in logged.records],
+                                 [f"TIDAL stable_subset shelf=tracks visible=67 reported=68 cause={cause}"])
+                self.assertIsNone(result.get("reported_total"))
+                self.assertIsNone(result.get("cause"))
+                self.assertEqual((result["reason"], result["page"]), ("stable_subset", 0))
                 self.assertFalse(result["shelf_complete"])
                 self.assertEqual(len(result["collection"]["tracks"]), 67)
                 self.assertEqual([start for _, _, start in self.calls], offsets)
