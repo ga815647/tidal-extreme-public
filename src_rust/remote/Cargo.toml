@@ -1,0 +1,32 @@
+# The phone remote. Independent of the native playback crates and their pinned lockfiles.
+[workspace]
+resolver = "2"
+members = ["core", "host_client", "web"]
+default-members = ["core", "host_client"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+await_holding_refcell_ref = "deny"
+
+# The page is downloaded over the home network by a phone, so size comes first.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+
+# Enough optimization for the browser tests, in a fraction of the time.
+[profile.dev-web]
+inherits = "release"
+opt-level = 1
+lto = false
+codegen-units = 16
+incremental = true

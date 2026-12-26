@@ -1,4 +1,4 @@
-# 從乾淨 Debian 13 準備 Extreme 0.7.0-preview.2 public
+# 從乾淨 Debian 13 準備 Extreme 0.8.0 public
 
 **先確認手上的材料。** 四份 public 附件可驗包、解出播放器及驅動來源、準備相依套件與服務設定。完整試開另須同版的核心、受信任 L3 配對、RAM 根映像、主機服務及救援方案。這些項目沒有附在播放器內，請向主機整合者取得。缺件就停在對應步驟，保留可開機的 Debian。此流程尚未做實機驗收。
 
@@ -59,7 +59,7 @@ sudo grep -E '^(menuentry|submenu)|next_entry|saved_entry' /boot/grub/grub.cfg
 ```sh
 set -eu
 P="$HOME/public"
-B=extreme-0.7.0-preview.2-public
+B=extreme-0.8.0-public
 printf '可信 SHA256SUMS 摘要 > '
 read -r PIN
 test "${#PIN}" -eq 64
@@ -71,7 +71,7 @@ tar -xOzf "$P/$B-source.tar.gz" "$B-source/$tool/debian13.py" > "$D/debian13.py"
 python3 -IB "$D/debian13.py" "$P" --sha256 "$PIN"
 ```
 
-僅使用同批來源包內的[準備程式](../scripts/debian13.py)。程式預設只讀，會核對 `0.7.0-preview.2`、public 版別、平台、內外清單、兩包內容、原生元件及播放器識別碼。人工再核對兩個完整 revision。`boot_ready=false` 表示尚無開機驗收。缺件、摘要或版本不符就停止。
+僅使用同批來源包內的[準備程式](../scripts/debian13.py)。程式預設只讀，會核對 `0.8.0`、public 版別、平台、內外清單、兩包內容、原生元件及播放器識別碼。人工再核對兩個完整 revision。`boot_ready=false` 表示尚無開機驗收。缺件、摘要或版本不符就停止。
 
 以 `ip -br -4 addr` 確認此機固定或保留租約的私人 IPv4。未指定 `--listen` 時，候選服務只供本機。下列準備步驟會建立全新目錄，失敗時勿沿用半成品。各節沿用同一 shell 的變數。
 
@@ -135,7 +135,7 @@ test -x "$APP/bin/srova-native-flac-worker"
 
 ## 5. 核心、L3 及主機服務
 
-**必須另外取得本機適用的主機整合套件與可信清單。** Preview 2 的 Debian 安裝 tar 含參考機套件，請先依根目錄安裝指南驗包。任何缺項都不能靠調整識別碼、關掉驗簽或仿造服務回覆補足。
+**必須另外取得本機適用的主機整合套件與可信清單。** 0.8.0 的 Debian 安裝 tar 含參考機套件，請先依根目錄安裝指南驗包。任何缺項都不能靠調整識別碼、關掉驗簽或仿造服務回覆補足。
 
 - **核心與配對模組。** 要有 `7.3.4-nuc-rt-cpucross` 的 amd64 即時核心、相符模組樹、開機驅動與受此核心信任的 `xhci-hcd.ko`、`snd-usb-audio.ko`。參考 image 和 headers 套件版號為 `7.3.4-1~bpo13+1+nuccpucross`，單裝兩包仍缺 L3。若另行建置，從 `$SRC` 依來源包 `REBUILD.md` 的 L3 段落，備妥同版核心建置樹、設定、產生的標頭、`Module.symvers`、完整 `vmlinux`、GCC 14 與 pahole。先建 xHCI，以四個匯出符號建 USB Audio。依[成品說明](../../../../RELEASE_PROVENANCE.md#核心與驅動)比對未簽章輸出，交由主機整合者完成簽署和信任驗證。
 - **RAM 根與復原。** 需本機的 GRUB 獨立項目、搭配的 initramfs、可啟動 systemd 的 tmpfs 根、可還原的設定與資料儲存、SSH 和有線網路。主機套件必須以本機磁碟識別及記憶體預算建置，包含開機確認、失敗回退和移除清單。保留 Debian 的核心、模組、initramfs 與原預設。不可照搬其他主機的映像、機器識別、金鑰、帳號、開機參數或既有服務單元。

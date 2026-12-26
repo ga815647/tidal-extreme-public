@@ -203,7 +203,8 @@ class _Requests(tidalapi.Requests):
 class _Read:
     """Keep v1 envelopes that the SDK's typed list methods discard."""
 
-    def __init__(self, session):
+    def __init__(self, session, *, visible_tracks=False):
+        self.visible_tracks = visible_tracks
         self.request = session.request.request
         self.user = session.user
         self.ends = {}
@@ -234,16 +235,45 @@ class _Read:
         if fields:
             self.sort_fields[kind, item_id] = fields
 
+    def _verify_visible_tracks(self, path, limit, count, rows, etag):
+        """Confirm the visible set for daily display without manufacturing a missing row."""
+        def membership():
+            values = self.request("GET", f"{self.user.favorites.base_url}/ids").json().get("TRACK")
+            if not isinstance(values, list) or len(values) != count:
+                raise _Failure("incomplete_page")
+            ids = {_id(value) for value in values}
+            if "" in ids or len(ids) != count:
+                raise _Failure("incomplete_page")
+            return ids
+
+        visible = {_id(row.get("item", row).get("id")) for row in rows}
+        if "" in visible or len(visible) != len(rows):
+            raise _Failure("incomplete_page")
+        ids = membership()
+        missing = ids - visible
+        if len(missing) != 1:
+            raise _Failure("incomplete_page")
+        again = self.request("GET", path, params={"limit": limit, "offset": 0})
+        page = again.json()
+        if (_revision(again.headers.get("etag")) != etag or page.get("offset") != 0
+                or page.get("totalNumberOfItems") != count or page.get("items") != rows
+                or membership() != ids):
+            raise _Failure("revision_changed")
     def _page(self, key, path, limit, offset, total):
         reply = self.request("GET", path, params={"limit": limit, "offset": offset})
         page = reply.json()
         count = page["totalNumberOfItems"]
         rows = page["items"]
+        etag = _revision(reply.headers.get("etag"))
+        if (self.visible_tracks and key == "tracks" and offset == 0 and total is None and etag
+                and type(count) is int and 1 < count <= limit and type(page["offset"]) is int
+                and page["offset"] == 0 and isinstance(rows, list) and len(rows) == count - 1):
+            self._verify_visible_tracks(path, limit, count, rows, etag)
+            count = len(rows)
         if (type(count) is not int or count < 0 or total is not None and count != total
                 or type(page["offset"]) is not int or page["offset"] != offset
                 or not isinstance(rows, list) or len(rows) != min(limit, count - offset)):
             raise _Failure("incomplete_page")
-        etag = _revision(reply.headers.get("etag"))
         if (key.startswith("playlist:") and not etag
                 or self.revisions.setdefault(key, etag) != etag):
             raise _Failure("revision_changed")
@@ -551,10 +581,17 @@ class Gateway:
         except _Failure as exc:
             raise SyncError(str(exc)) from None
 
+    def daily_snapshot(self) -> Snapshot:
+        """Only for a same-owner local refresh. Inheritance always uses strict snapshot()."""
+        return self._snapshot(visible_tracks=True)
+
     def snapshot(self) -> Snapshot:
+        return self._snapshot(visible_tracks=False)
+
+    def _snapshot(self, *, visible_tracks) -> Snapshot:
         self.ends, self.display, self.sort_fields, self._version = {}, {}, {}, ""
         try:
-            read = _Read(self._view())
+            read = _Read(self._view(), visible_tracks=visible_tracks)
             ids = {name: read.favorites(name) for name in ("tracks", "albums", "artists")}
             playlists = tuple(read.playlists())
             result = Snapshot(source="tidal", complete=True, playlists=playlists,

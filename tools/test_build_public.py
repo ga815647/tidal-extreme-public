@@ -18,6 +18,17 @@ build = runpy.run_path(str(SCRIPT))
 
 
 class PublicBuildTests(unittest.TestCase):
+    def test_web_assets_match_the_release(self):
+        root = SCRIPT.parents[1]
+        files = {p.relative_to(root).as_posix(): p.read_bytes() for p in (root / "src/ui_web/next/pkg").iterdir()}
+        files["RELEASE.json"] = (root / "RELEASE.json").read_bytes()
+        checksums = runpy.run_path(str(root / "rebuild.py"))["checksums"]
+        build["verify_remote"](files, checksums)
+        for name in list(files):
+            if name.startswith("src/"):
+                with self.assertRaises(ValueError):
+                    build["verify_remote"]({**files, name: b"changed"}, checksums)
+
     def test_check_nested_beta_hash_before_opening_tar(self):
         blob = b"not a gzip archive"
         stream = io.BytesIO()

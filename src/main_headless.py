@@ -6729,7 +6729,7 @@ class ControlHandler(BaseHTTPRequestHandler):
         # Sessions handle these redirects too. Keep direct requests consistent
         # while the headless service is starting or shutting down.
         if static_path == "/" or static_path.startswith("/ui_web/"):
-            from session_http import redirect_home, remote_asset
+            from session_http import redirect_home, remote_asset, remote_cache
 
             if redirect_home(self, static_path):
                 return
@@ -6740,12 +6740,21 @@ class ControlHandler(BaseHTTPRequestHandler):
             if os.path.isfile(file_path):
                 with open(file_path, "rb") as f:
                     data = f.read()
-                self.send_response(200)
-                if static_path in ("/ui_web/next/index.html", "/ui_web/next/library-edition.js"):
+                try:
+                    cache = remote_cache(self.path, data)
+                except ValueError:
+                    self.send_response(404)
                     self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                if cache:
+                    self.send_header("Cache-Control", cache)
                 if   file_path.endswith(".html"):        mime = "text/html"
                 elif file_path.endswith(".css"):         mime = "text/css"
                 elif file_path.endswith(".js"):          mime = "application/javascript"
+                elif file_path.endswith(".wasm"):        mime = "application/wasm"
                 elif file_path.endswith(".webmanifest"): mime = "application/manifest+json"
                 elif file_path.endswith(".json"):         mime = "application/json"
                 elif file_path.endswith(".png"):         mime = "image/png"
@@ -6753,6 +6762,7 @@ class ControlHandler(BaseHTTPRequestHandler):
                 elif file_path.endswith(".ico"):         mime = "image/x-icon"
                 else:                                    mime = "application/octet-stream"
                 self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
             else:

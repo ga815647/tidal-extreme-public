@@ -4,7 +4,7 @@
   "scope": "/ui_web/next/",
   "name": "Extreme",
   "short_name": "Extreme",
-  "description": "瀏覽音樂，遙控區域網路中的 Extreme 播放器。 Browse music and control Extreme on your network.",
+  "description": "瀏覽音樂，遙控區域網路中的 Extreme 播放器。",
   "lang": "zh-Hant-TW",
   "display": "standalone",
   "theme_color": "#101113",

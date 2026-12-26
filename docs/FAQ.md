@@ -4,7 +4,7 @@
 
 ### Is this a general-purpose Linux music player?
 
-Extreme focuses on TIDAL on a dedicated headless host. The reference path uses a paired real-time kernel and USB drivers. In Preview 2, open **Settings → Language** (設定 → 語言) to choose English or Traditional Chinese. Changing it reloads the remote without sending a playback command. The public build does not offer a local file library, Qobuz or Spotify.
+Extreme focuses on TIDAL on a dedicated headless host. The reference path uses a paired real-time kernel and USB drivers. The 0.8.0 Rust remote is in Traditional Chinese. The English switch from Preview 2 has not been ported. The public build does not offer a local file library, Qobuz or Spotify.
 
 ### I have a D90SE. Am I ready to install?
 
@@ -12,11 +12,11 @@ Check the [controller, root port, revision and descriptors](COMPATIBILITY.md). E
 
 ### Which file do I download?
 
-Use the [Preview 2 installation tar](../INSTALL.md#verify-and-extract). The GitHub source ZIP at the prerelease tag lacks the installer. The separate Linux archive is for rebuilding the matching kernel. Use the 13-wheel lock in the kit. Beta 1 uses 17 wheels.
+Use the [0.8.0 installation tar](../INSTALL.md#verify-and-extract). The GitHub source ZIP at the release tag lacks the installer. The separate Linux archive is for rebuilding the matching kernel. Use the 13-wheel lock in the kit. Beta 1 uses 17 wheels.
 
 ### Where did the L3 badge go?
 
-Preview 2 hides the ready badge beside the DAC. Open **Settings → Audio output → Current boot** to check the driver. Warnings still appear beside the DAC. A ready driver alone cannot prove that PCM frames are advancing.
+0.8.0 hides the ready badge beside the DAC. Open **Settings → Audio output → Current boot** to check the driver. Warnings still appear beside the DAC. A ready driver alone cannot prove that PCM frames are advancing.
 
 ### Is there a ready-to-flash disk image?
 

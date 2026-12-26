@@ -9,9 +9,9 @@
 
 Extreme 是為 Debian 13 amd64 專用主機設計的實驗性 TIDAL 播放器。用手機選歌，主機先把整首 FLAC 解碼到 RAM，再逐包送往 USB DAC。這樣會多用記憶體，起播也可能稍慢，但當首開始播放後，就不必再等網路下載或解碼。
 
-**只支援 TIDAL，需自備訂閱。** 不支援本機檔案、Spotify 或 Qobuz。遙控器首次依瀏覽器語言顯示，可在「設定 → 語言」切換繁體中文與 English，選擇會保存在這個瀏覽器。
+**只支援 TIDAL，需自備訂閱。** 不支援本機檔案、Spotify 或 Qobuz。0.8.0 使用 Rust 與 WebAssembly 遙控器，目前提供繁體中文。Preview 2 的英文切換尚未移植。
 
-**[安裝 Preview 2](INSTALL.zh-TW.md)** · [試播與停止](#試播與停止) · [播放架構](#播放架構) · [目前進度](#目前進度)
+**[安裝 0.8.0](INSTALL.zh-TW.md)** · [試播與停止](#試播與停止) · [播放架構](#播放架構) · [目前進度](#目前進度)
 
 > **播放器獨占 USB DAC，數位音量固定 100%。** 試播前請確認能用 DAC、前級或擴大機控制聆聽音量。保留音量告知與 10 秒倒數，不調整音量或解除靜音。
 
@@ -19,18 +19,18 @@ Extreme 是為 Debian 13 amd64 專用主機設計的實驗性 TIDAL 播放器。
 
 | 用途 | 版本與入口 |
 | --- | --- |
-| 在專用機試裝 | [Preview 2 `v0.7.0-preview.2`](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.2) 是預發行版。下載 Assets 中的 [Debian 安裝 tar](https://github.com/ga815647/tidal-extreme-public/releases/download/v0.7.0-preview.2/extreme-0.7.0-preview.2-debian13-amd64.tar)，按[安裝指南](INSTALL.zh-TW.md)操作。 |
-| 從 Git 重建 | `main` 持續開發中。重現這次發行請選用標籤 `v0.7.0-preview.2`。依[重建步驟](REBUILD.md#starting-from-git)核對播放器與主機套件。已有整合式 RAM 主機可另讀[同次開機試用與回退](docs/INSTALL.md)。 |
+| 在專用機試裝 | [0.8.0 `v0.8.0`](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.8.0) 是發行版。下載 Assets 中的 [Debian 安裝 tar](https://github.com/ga815647/tidal-extreme-public/releases/download/v0.8.0/extreme-0.8.0-debian13-amd64.tar)，按[安裝指南](INSTALL.zh-TW.md)操作。 |
+| 從 Git 重建 | `main` 持續開發中。重現這次發行請選用標籤 `v0.8.0`。依[重建步驟](REBUILD.md#starting-from-git)核對播放器與主機套件。已有整合式 RAM 主機可另讀[同次開機試用與回退](docs/INSTALL.md)。 |
 
 **先唯讀核對硬體。** 參考機是雙核 Intel N4505 NUC、HS02 和 D90SE。L3 要求 Intel `8086:4ded` rev 01 位於 `0000:00:14.0`，高速根埠 5 直連，DAC 為 `152a:8750` rev 0188 且兩份設定描述元相符。只看 CPU 或 DAC 型號無法判定相容。先查[主機條件](INSTALL.zh-TW.md#先確認手邊的設備)和 [DAC 預檢](docs/DAC-PREFLIGHT.md)，不符或資料不足就停在盤點。參考機可見約 11.43 GiB RAM，8 GB 機器尚未驗證。
 
-**試裝 Preview 2。** 備份後先裝 Debian，保留原預設開機項目和救援入口。依[下載和驗包](INSTALL.zh-TW.md#下載和驗包)核對 SHA-256 與播放器識別碼。安裝 tar 內有播放器、完整播放器來源和 L3 來源，核心來源另附。GitHub 自動產生的 Source code 壓縮檔不含安裝套件。
+**試裝 0.8.0。** 備份後先裝 Debian，保留原預設開機項目和救援入口。依[下載和驗包](INSTALL.zh-TW.md#下載和驗包)核對 SHA-256 與播放器識別碼。安裝 tar 內有播放器、完整播放器來源和 L3 來源，核心來源另附。GitHub 自動產生的 Source code 壓縮檔不含安裝套件。
 
-依驗包後的 **Preview 2 文件、腳本和鎖檔**準備 13 個 wheel，勿混用 Beta 1 的 17 個 wheel 或安裝工具。依[單次試開流程](INSTALL.zh-TW.md#從驗包到試開)核對 RAM 根、即時核心、配對驅動和服務。試開不會自動啟動播放器。驗包成功只說明檔案相符。
+依驗包後的 **0.8.0 文件、腳本和鎖檔**準備 13 個 wheel，勿混用 Beta 1 的 17 個 wheel 或安裝工具。依[單次試開流程](INSTALL.zh-TW.md#從驗包到試開)核對 RAM 根、即時核心、配對驅動和服務。試開不會自動啟動播放器。驗包成功只說明檔案相符。
 
 ## 試播與停止
 
-試開後，在播放器主機上另備已核對的同版來源。**Preview 2** 用驗包所得的 `$SRC` 目錄，或使用相同標籤的完整 Git 工作樹。重新登入後，以一般帳號進入該目錄，在同一個 shell 依序操作。
+試開後，在播放器主機上另備已核對的同版來源。**0.8.0** 用驗包所得的 `$SRC` 目錄，或使用相同標籤的完整 Git 工作樹。重新登入後，以一般帳號進入該目錄，在同一個 shell 依序操作。
 
 ### 1. 找到正確的 PCM
 
@@ -50,7 +50,7 @@ sh "$tool/pcm-snapshot.sh"
 
 **依版本選一段執行。** 兩支工具都從本機 `/status` 讀取 3 次，間隔 2 秒。取樣期間不要跳轉、換曲或重啟。參考主機請先執行 `LAN='本機監聽位址'`，引號內換成安裝時指定且剛核對過的 IPv4。若服務監聽預設的 `127.0.0.1:8081`，省略 `--host "$LAN"` 即可。
 
-**Preview 2** 使用來源包內的腳本。
+**0.8.0** 使用來源包內的腳本。
 
 ```sh
 python3 -IB "$tool/playback-evidence.py" --host "$LAN" --device 'hw:2,0' --samples 3 --interval 2
@@ -58,7 +58,7 @@ python3 -IB "$tool/playback-evidence.py" --host "$LAN" --device 'hw:2,0' --sampl
 
 查看 JSON 的 `samples` 和 `windows`。三筆都應是同一目標與世代、`codec=FLAC`、`actual=source-pages`、`completion_known=true`。確認來源和輸出取樣率、有效位深一致，`completed_frames` 逐次增加。兩段都要有 `device_checked=true` 和 `result=advancing`。**即使出現 `stalled`，這支腳本也會以 0 結束。**
 
-**Preview 2** 可用[唯讀檢查工具](tools/verify_playback.py)直接判讀。只需 Python 標準函式庫，Beta 1 未附此工具。
+**0.8.0** 可用[唯讀檢查工具](tools/verify_playback.py)直接判讀。只需 Python 標準函式庫，Beta 1 未附此工具。
 
 ```sh
 python3 -IB tools/verify_playback.py --host "$LAN" --device 'hw:2,0'
@@ -86,9 +86,9 @@ python3 -IB tools/verify_playback.py --host "$LAN" --device 'hw:2,0'
 ## 目前進度
 
 - **參考機實播**　先前曾在同一次 RAM 開機內試播 44.1、48、96、192 kHz，測過切歌、插播、追加、停止及回退。這些紀錄只適用於當時的配置。
-- **待驗項目**　乾淨 Debian 13 安裝僅做過離線組裝和檢查。冷開機、播放、回退均待實機驗收。原候選版的 96 小時長測不能當作 Preview 2 整包通過。
+- **待驗項目**　乾淨 Debian 13 安裝僅做過離線組裝和檢查。冷開機、播放、回退均待實機驗收。原候選版的 96 小時長測不能當作 0.8.0 整包通過。
 - **候選版驗證**　[GitHub Actions](https://github.com/ga815647/tidal-extreme-public/actions/workflows/verify-public.yml) 依[驗證流程](.github/workflows/verify-public.yml)執行合成測試、重建並核對候選播放器執行包及主機套件，不會建立 Release 或試播。
-- **Preview 2 重建**　驗包後在同一個 shell 執行 `cd "$SRC"`，保留原清單和 `vendor/`，再依 [Player](REBUILD.md#player) 核對 `$P/SHA256SUMS`。
+- **0.8.0 重建**　驗包後在同一個 shell 執行 `cd "$SRC"`，保留原清單和 `vendor/`，再依 [Player](REBUILD.md#player) 核對 `$P/SHA256SUMS`。
 
 [封裝紀錄](RELEASE_PROVENANCE.md) · [版本紀錄](CHANGELOG.md) · [參考主機](packaging/extreme/reference-host/) · [穩播服務](packaging/extreme/steady-freeze/) · [核心重建](packaging/extreme/kernel-source/README.md) · [L3 模組](REBUILD.md#l3-module-sources)
 

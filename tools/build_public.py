@@ -1,4 +1,4 @@
-"""從公開 Git HEAD 與已發行的 Beta 1 重建並驗證 0.7.0 Debian 主機套件。"""
+"""從公開 Git HEAD 與已發行的 Beta 1 重建並驗證 0.8.0 Debian 主機套件。"""
 
 import argparse
 import hashlib
@@ -16,9 +16,9 @@ BETA = "extreme-0.7.0-preview.1-public"
 BETA_SHA = "c95faceec3dc5a1c2e673b46f34141f8356550342c2f51c52e997ce683b93bf2"
 BETA_RUNTIME_SHA = "c2c1d97e81a34efe6446526677f7adb1db1a12594fb311cf44e5a2eabf8ca49e"
 BETA_SOURCE_SHA = "9b33cfdf6ed564008d96609d403149b4a61a8fe6c1b619c8f90a1fad71fda271"
-PLAYER = "d118dc207e0d50c56d41a4d86001030575e9c4c3"
-RUNTIME_SHA = "ac4930ee64cb678d94a1b8b7913b8a901ae4173466932e5e7ecbd74f7b62c51e"
-MANIFEST_SHA = "c57f3f0689b0296dcd0087349a1f60a9a664c645330603d3eb8c6c50dd8953da"
+PLAYER = "0cb4e482a47c891453dbf1ccd0c10aec57397db5"
+RUNTIME_SHA = "a6125312e43b5e9bc79386334a50f93a9cc536f278f5d43803ce586b4218c922"
+MANIFEST_SHA = "e52b0a622a08b046ad45a5709154b6615ae17e1ebabdbf38d90a6f7b2559bf2e"
 PUBLIC_RUST_SHA = "f003216a690463550359380491494fc5dc9ff19afa70adab653f3cdbad41a9b6"
 HOST_BUILD = "packaging/extreme/reference-host/build.py"
 
@@ -65,12 +65,12 @@ def vendor_files(source, beta, checksums):
     if hashlib.sha256(source["native-build.sh"]).hexdigest() != current["native_build_script_sha256"]:
         raise ValueError("native-build.sh SHA-256 不符")
 
-    rust = {k: v for k, v in source.items() if k.startswith("src_rust/")}
+    rust = {k: v for k, v in source.items() if k.startswith("src_rust/") and not k.startswith("src_rust/remote/")}
     if len(rust) != 34 or hashlib.sha256(checksums(rust)).hexdigest() != PUBLIC_RUST_SHA:
         raise ValueError("公開 Rust 來源 SHA-256 不符")
 
     def dependencies(tree):
-        return {k: v for k, v in tree.items() if k.startswith("src_rust/")
+        return {k: v for k, v in tree.items() if k.startswith("src_rust/") and not k.startswith("src_rust/remote/")
                 and (not k.endswith(".rs") or k.endswith("/build.rs"))}
 
     if dependencies(rust) != dependencies(beta) or source["native-build.sh"] != beta["native-build.sh"]:
@@ -89,7 +89,7 @@ def compile_native(work, source, *, uid, gid):
     inputs.mkdir()
     native.mkdir()
     for name, data in source.items():
-        if name.startswith(("src_rust/", "vendor/")) or name == "native-build.sh":
+        if (name.startswith(("src_rust/", "vendor/")) and not name.startswith("src_rust/remote/")) or name == "native-build.sh":
             path = inputs / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
@@ -104,6 +104,14 @@ def compile_native(work, source, *, uid, gid):
     return native
 
 
+def verify_remote(source, checksums):
+    prefix = "src/ui_web/next/pkg/"
+    program = {name[len(prefix):]: data for name, data in source.items() if name.startswith(prefix)}
+    if (set(program) != {"remote-entry.js", "remote.js", "remote_bg.wasm", "THIRD-PARTY.txt"}
+            or hashlib.sha256(checksums(program)).hexdigest() != json.loads(source["RELEASE.json"])["remote_sha256"]):
+        raise ValueError("Remote assets do not match the release")
+
+
 def build_public(outer, work, source, rebuild):
     old = beta_files(outer, BETA + "-source", BETA_SOURCE_SHA, BETA + "-source",
                      {"RELEASE.json", "native-build.sh"}, ("src_rust/", "vendor/"))
@@ -111,6 +119,7 @@ def build_public(outer, work, source, rebuild):
     beta_files(outer, BETA, BETA_RUNTIME_SHA, "nuc-candidate-6c8fc61", set())
     native = compile_native(work, source, uid=os.getuid(), gid=os.getgid())
     info = json.loads(source["RELEASE.json"])
+    verify_remote(source, rebuild["checksums"])
     files = rebuild["runtime_files"](source, rebuild["native_files"](native, info))
     if info.pop("player_revision") != PLAYER or rebuild["revision"](files, info) != PLAYER:
         raise ValueError("播放器部署識別碼不符")

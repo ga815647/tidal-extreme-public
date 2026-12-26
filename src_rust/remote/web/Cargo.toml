@@ -1,0 +1,37 @@
+[package]
+name = "remote-web"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[lints]
+workspace = true
+
+[features]
+collection = ["remote-core/collection"]
+
+[dependencies]
+futures = { version = "0.3", default-features = false, features = ["std"] }
+js-sys = "=0.3.107"
+leptos = { version = "=0.8.23", default-features = false, features = ["csr"] }
+remote-core = { path = "../core" }
+serde_json = "1"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+
+[dependencies.web-sys]
+version = "=0.3.107"
+features = ["AbortController", "AbortSignal", "AddEventListenerOptions", "CanvasRenderingContext2d",
+    "CompositionEvent", "Crypto", "CssStyleDeclaration", "CustomEvent", "CustomEventInit", "Document",
+    "DomException", "DomRect", "DomStringMap", "DomTokenList", "Element", "Event", "EventSource", "EventTarget",
+    "File", "FileList", "FocusOptions", "Headers", "History", "HtmlButtonElement", "HtmlCanvasElement",
+    "HtmlDialogElement", "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlOptionElement",
+    "HtmlSelectElement", "InputEvent", "KeyboardEvent", "Location", "MediaQueryList",
+    "MessageEvent", "Navigator", "Node", "NodeList", "PageTransitionEvent", "Performance", "PointerEvent",
+    "PopStateEvent", "Request", "RequestCache", "RequestCredentials", "RequestInit", "RequestMode",
+    "RequestRedirect", "Response", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition",
+    "ScrollToOptions", "Storage", "SubmitEvent", "Window"]

@@ -7,6 +7,7 @@ the listener before shutting down the remote on the owning thread.
 from concurrent.futures import Future, TimeoutError
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from hashlib import sha256
 import json
 import math
 import re
@@ -29,8 +30,21 @@ def redirect_home(handler, path):
 
 
 def remote_asset(path):
-    return (path in ("/ui_web/tidal-playback-feed.js", "/ui_web/tidal-catalog.js")
-            or re.fullmatch(r"/ui_web/next/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.][A-Za-z0-9]+", path) is not None)
+    return re.fullmatch(r"/ui_web/next/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.][A-Za-z0-9]+", path) is not None
+
+
+def remote_cache(url, data):
+    """The Cache-Control of one of the remote's files, or None."""
+    path, _, query = url.partition("?")
+    if path in ("/ui_web/next/index.html", "/ui_web/next/pkg/remote-entry.js"):
+        return "no-store"
+    # The entry names the program's files by their content.
+    if path in ("/ui_web/next/pkg/remote.js", "/ui_web/next/pkg/remote_bg.wasm"):
+        if re.fullmatch("v=[0-9a-f]{16}", query):
+            if query[2:] != sha256(data).hexdigest()[:16]:
+                raise ValueError("stale remote asset")
+            return "public, max-age=31536000, immutable"
+    return None
 
 
 def _unique_fields(pairs):

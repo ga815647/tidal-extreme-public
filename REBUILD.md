@@ -2,7 +2,7 @@
 
 ## Starting from Git
 
-### 從目前提交重建 Preview 2
+### 從目前提交重建 0.8.0
 
 [GitHub Actions](.github/workflows/verify-public.yml) 在推送到 `main` 或手動執行時核對封包，只公布紀錄與摘要。這項檢查不會上傳套件、建立 Release、安裝或啟動播放器。
 
@@ -23,21 +23,21 @@ printf '%s\n' "$work/kit" "$work/kit/public"
 
 Docker 以目前帳號的 UID 和 GID 啟動無網路的暫用容器，唯讀掛載建置輸入，在容器的 `/tmp` 記憶體檔案系統編譯。請預留足夠記憶體。程式逐一核對新建的音訊核心、FLAC worker 和 `PCM_ABI`。主機套件另取 Beta 1 的核心、標頭與兩個已簽署模組，交由 [build.py](packaging/extreme/reference-host/build.py) 組裝及驗證。
 
-`kit/public/extreme-0.7.0-preview.2-public.tar.gz` 必須符合下列兩項。來源包和主機套件的摘要會隨公開文件等內容改變。記錄輸出的公開 Git 提交與套件清單摘要。`RELEASE.json` 的 `source_revision` 指向雙語介面與版本提交，與本次公開 Git 提交分開記錄。
+`kit/public/extreme-0.8.0-public.tar.gz` 必須符合下列兩項。來源包和主機套件的摘要會隨公開文件等內容改變。記錄輸出的公開 Git 提交與套件清單摘要。`RELEASE.json` 的 `source_revision` 指向播放器建置提交，與本次公開 Git 提交分開記錄。
 
 | 檢查 | 預期值 |
 | --- | --- |
-| `player_revision` | `d118dc207e0d50c56d41a4d86001030575e9c4c3` |
-| 播放器 SHA-256 | `ac4930ee64cb678d94a1b8b7913b8a901ae4173466932e5e7ecbd74f7b62c51e` |
+| `player_revision` | `0cb4e482a47c891453dbf1ccd0c10aec57397db5` |
+| 播放器 SHA-256 | `a6125312e43b5e9bc79386334a50f93a9cc536f278f5d43803ce586b4218c922` |
 
-### 重現 Preview 2 或重新編譯原生元件
+### 重現 0.8.0 或重新編譯原生元件
 
 This tree contains the player, drivers and host scripts. The Beta 1 tag
 predates this source import. Git omits the 221 crates in `vendor/` and the
-archive's `SHA256SUMS`. Read the Preview 2 introduction in
+archive's `SHA256SUMS`. Read the 0.8.0 introduction in
 `"$SRC/README.md"` after extraction.
 
-Download the Debian tar from [Preview 2](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.2).
+Download the Debian tar from [0.8.0](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.8.0).
 Run just the [verification and extraction block](INSTALL.md#verify-and-extract)
 on Debian 13. Keep that shell open. It sets `SRC` to a clean, verified source
 tree, including the original README, checksums and dependencies.
@@ -156,3 +156,17 @@ sha256sum "$work/drivers/usb/host/xhci-hcd.ko" "$work/sound/usb/snd-usb-audio.ko
 These commands only build unsigned modules in a temporary directory. The result
 depends on the kernel configuration, toolchain and build paths. Leave the
 running kernel, loaded modules and boot settings unchanged during this check.
+
+## Rust web remote
+
+The release includes the compiled web assets under src/ui_web/next/pkg.
+To rebuild those assets separately, use Rust 1.93.1 with the wasm32-unknown-unknown target,
+wasm-bindgen-cli 0.2.130, Python 3 and Bash. Fetch the locked Cargo dependencies first.
+Run the following commands at the repository root. Compare the resulting digest with
+remote_sha256 in RELEASE.json before using the result.
+
+~~~sh
+bash tools/build-remote.sh
+sha256sum src_rust/remote/dist/public/SHA256SUMS
+diff -r --exclude=SHA256SUMS src_rust/remote/dist/public src/ui_web/next/pkg
+~~~

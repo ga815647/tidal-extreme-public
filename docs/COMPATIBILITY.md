@@ -1,6 +1,6 @@
 # Will my hardware work?
 
-[Home](../README.md) · [Preview 2 installation](../INSTALL.md) · [Detailed preflight schema / 繁體中文](DAC-PREFLIGHT.md)
+[Home](../README.md) · [0.8.0 installation](../INSTALL.md) · [Detailed preflight schema / 繁體中文](DAC-PREFLIGHT.md)
 
 **Check the USB path before installing anything.** The current L3 driver targets a specific device profile. You can read the code, discuss the design and report a mismatch without booting a custom kernel.
 

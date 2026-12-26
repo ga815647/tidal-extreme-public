@@ -1,8 +1,8 @@
-# Preview 2 on a dedicated Debian 13 host
+# 0.8.0 on a dedicated Debian 13 host
 
 [Home](README.md) · [繁體中文](INSTALL.zh-TW.md) · [Compatibility](docs/COMPATIBILITY.md) · [Report a result](CONTRIBUTING.md)
 
-This guide covers **v0.7.0-preview.2** on physical amd64 hardware. There is no bootable Extreme image. Debian boots first, then the verified kit prepares a separate RAM boot option. The reference machine has played music. A fresh installation has only been assembled offline. Cold boot, persistence and rollback on a clean system remain unverified.
+This guide covers **v0.8.0** on physical amd64 hardware. There is no bootable Extreme image. Debian boots first, then the verified kit prepares a separate RAM boot option. The reference machine has played music. A fresh installation has only been assembled offline. Cold boot, persistence and rollback on a clean system remain unverified.
 
 > [!WARNING]
 > **Exclusive USB DAC output, fixed at 100% digital volume.** Make sure you can control listening volume downstream before playback. Keep the current volume and mute settings during setup. The player retains its warning and ten-second countdown.
@@ -18,18 +18,18 @@ This guide covers **v0.7.0-preview.2** on physical amd64 hardware. There is no b
 <a id="下載和驗包"></a>
 ## Verify and extract
 
-Download **extreme-0.7.0-preview.2-debian13-amd64.tar** under [Preview 2 release assets](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.2). It includes the player, L3 sources, kernel, headers, modules, host tools and guides. The separate Linux source archive is for rebuilding. GitHub's automatic source archives do not contain the installation kit.
+Download **extreme-0.8.0-debian13-amd64.tar** under [0.8.0 release assets](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.8.0). It includes the player, L3 sources, kernel, headers, modules, host tools and guides. The separate Linux source archive is for rebuilding. GitHub's automatic source archives do not contain the installation kit.
 
 Run the following in a dedicated shell as an ordinary user on Debian 13 with Python 3.13. Start in the directory containing the download. This block checks and extracts files into temporary directories. It does not install the system. Stop if any check fails.
 
-First copy the three checksum assignments (`TAR_PIN`, `KIT_PIN`, `PIN`) from the Preview 2 release notes into the same shell. Keep them independent of the downloaded tar.
+First copy the three checksum assignments (`TAR_PIN`, `KIT_PIN`, `PIN`) from the 0.8.0 release notes into the same shell. Keep them independent of the downloaded tar.
 
 ```sh
 set -eu
 test "${#TAR_PIN}" -eq 64
 test "${#KIT_PIN}" -eq 64
 test "${#PIN}" -eq 64
-FILE=extreme-0.7.0-preview.2-debian13-amd64.tar
+FILE=extreme-0.8.0-debian13-amd64.tar
 printf '%s  %s\n' "$TAR_PIN" "$FILE" | sha256sum -c -
 WORK=$(mktemp -d)
 tar -xf "$FILE" -C "$WORK"
@@ -46,7 +46,7 @@ python3 -IB .agents/skills/tidal-extreme-tuning/scripts/debian13.py "$P" --sha25
 SRC="$S/source"
 REV=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["player_revision"])' "$P/RELEASE.json")
 APP="$S/nuc-candidate-$(printf %.7s "$REV")"
-test "$REV" = d118dc207e0d50c56d41a4d86001030575e9c4c3
+test "$REV" = 0cb4e482a47c891453dbf1ccd0c10aec57397db5
 test "$(cat "$APP/REVISION")" = "$REV"
 (cd "$APP" && sha256sum --strict --quiet -c SHA256SUMS)
 (cd "$SRC" && sha256sum --strict --quiet -c SHA256SUMS)
@@ -55,7 +55,7 @@ printf '%s\n' "$KIT/$H/README.md" "$SRC/.agents/skills/tidal-extreme-tuning/refe
 
 ## Prepare a single trial boot
 
-Keep the shell variables above. Read the two files printed by the verification step. They describe the exact kit and contain the host commands. The bundled host notes are in Traditional Chinese. The remote supports English and Traditional Chinese under **Settings → Language**. **Use only the Preview 2 files from the verified kit.** Beta 1 uses different tools and dependencies.
+Keep the shell variables above. Read the two files printed by the verification step. They describe the exact kit and contain the host commands. The bundled host notes are in Traditional Chinese. The Rust remote is currently in Traditional Chinese and requires WebAssembly. **Use only the 0.8.0 files from the verified kit.** Beta 1 uses different tools and dependencies.
 
 1. **Inventory.** The first file, `$KIT/$H/README.md`, covers host setup and rollback. In the second file, `debian13.md`, follow sections 1–2 for inventory. Section 3 was covered above. A standalone player marked `boot_ready=false` cannot boot by itself.
 2. **Dependencies.** Review the package simulation in section 4 against the host guide. Use trusted Debian and Python package sources or verified offline materials. Build all **13 wheels** from the bundled lock into a clean `WHEELS="$D/wheels"` directory. Generate the manifest as documented and save its trusted `WHEEL_PIN`. Before sudo, put the verified kit and wheels in protected directories writable only by the administrator. Update the absolute paths and recheck their contents and hashes.
@@ -67,7 +67,7 @@ Keep the shell variables above. Read the two files printed by the verification s
 
 On a phone on the same trusted LAN, open `http://<host-LAN-IPv4>:8081/` and use your own TIDAL subscription. Do not forward this port to the internet. The phone controls the NUC. It does not receive the audio. Check the player version, DAC selection and L3 readiness.
 
-As an ordinary user, work in the verified Preview 2 source directory (`$SRC` from extraction, or its verified equivalent after reboot). Restore your shell variables after reboot. Check the listening address and actual ALSA device.
+As an ordinary user, work in the verified 0.8.0 source directory (`$SRC` from extraction, or its verified equivalent after reboot). Restore your shell variables after reboot. Check the listening address and actual ALSA device.
 
 ```sh
 ss -ltn
@@ -83,9 +83,9 @@ Replace `hw:2,0` with the actual device. Set `LAN` to the verified host listener
 python3 -IB "$tool/playback-evidence.py" --host "$LAN" --device 'hw:2,0' --samples 3 --interval 2
 ```
 
-Inspect the JSON even if the exit code is zero. Preview 2 can exit successfully on a stall. All three samples must show the same target and generation, FLAC, `actual=source-pages`, known completion, matching source/output rate and effective bit depth, and increasing completed frames. Both windows must report `device_checked=true` and `result=advancing`.
+Inspect the JSON even if the exit code is zero. 0.8.0 can exit successfully on a stall. All three samples must show the same target and generation, FLAC, `actual=source-pages`, known completion, matching source/output rate and effective bit depth, and increasing completed frames. Both windows must report `device_checked=true` and `result=advancing`.
 
-Preview 2 includes [verify_playback.py](tools/verify_playback.py). Run it from the verified source tree with the same host and device arguments. A PASS covers advancing frames. Neither tool proves audible output, one-packet depth or long-term stability.
+0.8.0 includes [verify_playback.py](tools/verify_playback.py). Run it from the verified source tree with the same host and device arguments. A PASS covers advancing frames. Neither tool proves audible output, one-packet depth or long-term stability.
 
 ## Stop and return to Debian
 

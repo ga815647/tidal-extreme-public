@@ -11,7 +11,7 @@ Extreme is an experimental TIDAL player for a dedicated Debian 13 amd64 machine.
 >
 > **Exclusive USB output at fixed 100% digital volume.** Use a DAC, preamp or amplifier with its own volume control. Keep the existing mute and volume settings during installation.
 
-**TIDAL only.** Bring your own subscription. There is no local library, Spotify or Qobuz playback. The remote follows your browser language on first use. Choose **Settings → Language** (設定 → 語言) for English or Traditional Chinese. The choice is saved in this browser.
+**TIDAL only.** Bring your own subscription. There is no local library, Spotify or Qobuz playback. The 0.8.0 remote uses Rust and WebAssembly. Its controls are in Traditional Chinese. The English switch is available in Preview 2 only.
 
 ## Where to start
 
@@ -19,7 +19,7 @@ Extreme is an experimental TIDAL player for a dedicated Debian 13 amd64 machine.
 | --- | --- |
 | Understand the two CPU cores and the USB queue | [Design choices](docs/DESIGN-PHILOSOPHY.md) · [Inside the driver](docs/ARCHITECTURE.en.md) |
 | Check the numbers | [Measurements by version](docs/MEASUREMENTS.md) · [Experiments that changed the design](docs/EXPERIMENTS.md) |
-| Try the reference setup | [Compatibility](docs/COMPATIBILITY.md) → [Preview 2 install, playback and recovery](INSTALL.md) |
+| Try the reference setup | [Compatibility](docs/COMPATIBILITY.md) → [0.8.0 install, playback and recovery](INSTALL.md) |
 | Read or rebuild the code | [Source map](docs/ARCHITECTURE.en.md#source-map) · [Build from Git](REBUILD.md#starting-from-git) · [Verification workflow](.github/workflows/verify-public.yml) |
 | Ask a question or suggest a change | [FAQ](docs/FAQ.md) · [How to contribute](CONTRIBUTING.md) · [Open a discussion](https://github.com/ga815647/tidal-extreme-public/discussions) |
 
@@ -35,10 +35,11 @@ The earlier 1×1 implementation returned each completed request to the Linux USB
 
 | Version | What it contains |
 | --- | --- |
+| [0.8.0](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.8.0) | Rust web remote, per-tab sorting and pending queue view. Download the Debian tar under **Assets**. |
 | [Preview 2 · v0.7.0-preview.2](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.2) | Bilingual remote, TIDAL-only player and 13-wheel lock. Get the Debian tar under **Assets**. |
 | [Beta 1 · v0.7.0-preview.1](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.7.0-preview.1) | Hardware-specific prerelease. Get the Debian installation tar under **Assets**. Use the [archived instructions](https://github.com/ga815647/tidal-extreme-public/blob/74bc2855ffde46e3a848e74dc6cc93dbec4778f7/INSTALL.md) and 17-wheel lock. |
 
-Playback has been observed on the N4505 NUC → HS02 → D90SE reference setup. The clean Debian install procedure has been assembled offline. Cold boot, persistence and recovery on a fresh machine remain unverified. The 96-hour test on the earlier candidate does not certify Preview 2. [Build checks](https://github.com/ga815647/tidal-extreme-public/actions/workflows/verify-public.yml) cover packaging and synthetic cases only.
+Playback has been observed on the N4505 NUC → HS02 → D90SE reference setup. The clean Debian install procedure has been assembled offline. Cold boot, persistence and recovery on a fresh machine remain unverified. The 96-hour test on the earlier candidate does not certify 0.8.0. [Build checks](https://github.com/ga815647/tidal-extreme-public/actions/workflows/verify-public.yml) cover packaging and synthetic cases only.
 
 ## Credits and scope
 

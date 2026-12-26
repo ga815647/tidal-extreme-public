@@ -287,6 +287,7 @@ class SessionLibrary:
         caps = Gateway(self.backend, self._current).capabilities() if active else {}
         return dict(ok=True, account=self.marker, owner=self.owner, status=status, mode="off",
                     can_start=active and self.can_start(), capabilities=caps, bound=active,
+                    shelf_reads=status == "off_confirmed",
                     unresolved=len(self.online.issues), revision=self.revision, reason=self.failure)
 
     def _source(self):
@@ -446,7 +447,10 @@ class SessionLibrary:
                     raise SyncError("library_choice_required")
                 view, revision = self._view(), self.revision
                 gateway = self._gateway()
-            fresh = storable_snapshot(gateway.snapshot())
+                read = gateway.snapshot
+                if self.status in ("ready", "daily_failed") and self._confirmed(view):
+                    read = getattr(gateway, "daily_snapshot", read)
+            fresh = storable_snapshot(read())
             with self._lock:
                 if not self._current() or gateway.account() != self.key:
                     raise SyncError("account_changed")

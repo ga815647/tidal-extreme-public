@@ -1,12 +1,12 @@
-# Extreme 0.7.0-preview.2 成品與重建
+# Extreme 0.8.0 成品與重建
 
-本版是送驗候選，尚未正式發佈。依[安裝指南](docs/INSTALL.md)核對下列四份附件。驗證結果只適用於同批成品，重新封裝後須重新比對。
+本頁適用於 0.8.0 一般版。依[安裝指南](docs/INSTALL.md)核對下列四份附件。驗證結果只適用於同批成品，重新封裝後須重新比對。
 
 | 附件 | 用途 |
 | --- | --- |
 | `RELEASE.json` | `version` 與 `edition` 辨識版本，`runtime` 和 `source` 給出兩個檔名，另列平台、輸出、原生元件及 PCM ABI 的 SHA-256 |
-| `extreme-0.7.0-preview.2-<edition>.tar.gz` | 播放器、原生音訊核心、FLAC worker、PCM ABI、版本與授權檔 |
-| `extreme-0.7.0-preview.2-<edition>-source.tar.gz` | 對應原始碼、離線 Rust 依賴、驅動來源、重建步驟、主機安裝與調校 Skill、DAC 預檢與回報表、靜態手機入口 |
+| `extreme-0.8.0-<edition>.tar.gz` | 播放器、原生音訊核心、FLAC worker、PCM ABI、版本與授權檔 |
+| `extreme-0.8.0-<edition>-source.tar.gz` | 對應原始碼、離線 Rust 依賴、驅動來源、重建步驟、主機安裝與調校 Skill、DAC 預檢與回報表、靜態手機入口 |
 | `SHA256SUMS` | 同一目錄前三份檔案的 SHA-256 |
 
 兩包各有內層 `SHA256SUMS` 與相同的 `RELEASE.json`。同版號重新封裝時，請以 `source_revision` 辨認封裝所用的 Git 提交，來源包不帶 Git 歷史。`player_revision` 由執行內容的校驗清單和版本資料算出，與執行包的 `REVISION` 相同，前七碼用於 `nuc-candidate-<前七碼>` 目錄名。切換用完整的 `player_revision`。

@@ -44,6 +44,7 @@ The driver checks a 16 ms deadline for OUT progress and valid feedback. This is 
 
 | Question | Start reading here |
 | --- | --- |
+| Where is the web remote? | [Rust remote](../src_rust/remote/web/src/lib.rs) · [Build](../REBUILD.md#rust-web-remote) |
 | Who owns the selection and queue? | [Session service](../src/session_service.py) · [Track memory](../src/tidal_memory.py) |
 | Where is FLAC converted? | [Native FLAC worker](../src_rust/native_flac_worker/main.rs) |
 | How is PCM bound and progress checked? | [Rust PCM interface](../src_rust/rust_audio_core/src/pcm_direct.rs) · [ALSA binding](../drivers/l3/sound/usb/hs_alsa.h) |
@@ -51,4 +52,4 @@ The driver checks a 16 ms deadline for OUT progress and valid feedback. This is 
 | Who handles a completed packet? | [hs_event and hs_publish](../drivers/l3/drivers/usb/host/hs_hcd.h) |
 | How are frame counts and feedback validated? | [hs_length, hs_account and hs_receive_matched](../drivers/l3/drivers/usb/host/hs_flow.h) |
 
-These links follow the current Git tree. For the exact Preview 2 player and driver sources, use the [verified installation archive](../INSTALL.md#verify-and-extract).
+These links follow the current Git tree. For the exact 0.8.0 player and driver sources, use the [verified installation archive](../INSTALL.md#verify-and-extract).
