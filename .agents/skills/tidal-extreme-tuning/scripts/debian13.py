@@ -10,7 +10,7 @@ import re
 import tarfile
 
 
-VERSION = "0.8.0"
+VERSION = "0.8.1"
 BASE = f"extreme-{VERSION}-public"
 KERNEL = "7.3.4-nuc-rt-cpucross"
 WORKER = "bin/srova-native-flac-worker"

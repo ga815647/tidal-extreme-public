@@ -1,8 +1,8 @@
 # TIDAL Extreme notices
 
-Extreme 0.8.0 (modified 2026-12-26) is a TIDAL-only player. Changes include
+Extreme 0.8.1 (modified 2026-12-26) is a TIDAL-only player. Changes include
 whole-track PCM preparation, Source Pages output, session and queue handling,
-a Rust/WebAssembly web remote in Traditional Chinese, packaging and host compatibility checks.
+a Rust/WebAssembly web remote in English and Traditional Chinese, packaging and host compatibility checks.
 The player is provided under GNU GPL version 3. See `LICENSE` for the full
 text, including the disclaimer of warranty.
 

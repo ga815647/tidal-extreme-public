@@ -197,3 +197,7 @@ main { grid-area:main; outline:none; border-top:1px solid var(--rule); padding-i
     background:var(--hot); color:#19100a; font:inherit; font-weight:700;
 }
 #srovaVolumeSafetyModal button:disabled { color:inherit; background:#393b40 }
+
+@media (max-width:480px) {
+    :lang(en) nav button { flex-direction:column; gap:2px; font-size:.81rem }
+}

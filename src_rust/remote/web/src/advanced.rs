@@ -13,6 +13,8 @@ use remote_core::catalog::Shelves;
 use remote_core::contract::{Phase, Snapshot};
 use remote_core::io::{AbortHandle, AbortSignal, Host, Request, Timer};
 use remote_core::json::{safe_int, truthy};
+use remote_core::language::tr;
+use remote_core::tr_format;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -22,7 +24,12 @@ const GIB: f64 = 1_073_741_824.0;
 const STORAGE: &str = "/api/settings/tidal-storage";
 const LINK: &str = "/api/settings/tidal-login/";
 const USB: &str = "/api/system/usb-urb";
-const CLEANUP: &str = "主機未能清除上次的登入資料。按「登入」會先重試清除。";
+fn cleanup_label() -> &'static str {
+    tr(
+        "主機未能清除上次的登入資料。按「登入」會先重試清除。",
+        "The host could not clear the previous sign-in. Select Sign in to try clearing it again.",
+    )
+}
 
 #[cfg(feature = "collection")]
 pub type Binding = futures::future::Shared<LocalBoxFuture<'static, Result<Rc<Value>, String>>>;
@@ -87,7 +94,7 @@ fn hex(id: &str) -> bool {
 
 fn gib(bytes: &Value) -> String {
     safe_int(bytes).map_or_else(
-        || "未知".into(),
+        || tr("未知", "Unknown").into(),
         |bytes| format!("{} GiB", (bytes as f64 / GIB * 1000.0).round() / 1000.0),
     )
 }
@@ -248,12 +255,16 @@ impl Advanced {
             login.linking = false;
             login.code = None;
             login.note = match code {
-                "logout_failed" => CLEANUP,
-                "different_account" => "請使用原來的 TIDAL 帳號和地區。",
-                "link_pending" => "已有連結進行中，請稍後再試。",
-                "link_expired" => "裝置代碼已過期，請重新登入。",
-                "already_connected" => "已連結，請重新整理確認。",
-                _ => "未能確認登入，請稍後再試。",
+                "logout_failed" => cleanup_label(),
+                "different_account" => {
+                    tr("請使用原來的 TIDAL 帳號和地區。", "Use the original TIDAL account and region.")
+                }
+                "link_pending" => {
+                    tr("已有連結進行中，請稍後再試。", "Linking is already in progress. Try again later.")
+                }
+                "link_expired" => tr("裝置代碼已過期，請重新登入。", "Device code expired. Sign in again."),
+                "already_connected" => tr("已連結，請重新整理確認。", "Linked. Refresh to confirm."),
+                _ => tr("未能確認登入，請稍後再試。", "Could not confirm sign-in. Try again later."),
             }
             .into();
         });
@@ -268,7 +279,7 @@ impl Advanced {
         let token = self.signal();
         self.login.update(|login| {
             login.linking = true;
-            login.note = "正在取得裝置代碼…".into();
+            login.note = tr("正在取得裝置代碼…", "Getting device code…").into();
         });
         let start = self.send(&format!("{LINK}start"), token.clone(), Some(json!({})));
         let this = self.clone();
@@ -291,7 +302,7 @@ impl Advanced {
             this.attempt.replace(Some(attempt.to_owned()));
             this.login.update(|login| {
                 login.code = Some(code.to_owned());
-                login.note = "等候 TIDAL 確認…".into();
+                login.note = tr("等候 TIDAL 確認…", "Waiting for TIDAL…").into();
             });
             this.poll(token);
         });
@@ -362,15 +373,22 @@ impl Advanced {
         let Some(app) = self.app.upgrade() else { return };
         let state = self.state();
         let sync = match state.account_sync.as_deref() {
-            Some("failed") if state.logged_in() => "登入資料未能儲存，重開機後可能需要重新登入。",
-            Some("failed") => "無法確認主機已清除登入資料，重開機後可能恢復原帳號。",
-            Some("pending") => "正在儲存帳號狀態…",
+            Some("failed") if state.logged_in() => tr(
+                "登入資料未能儲存，重開機後可能需要重新登入。",
+                "Could not save sign-in. You may need to sign in again after rebooting.",
+            ),
+            Some("failed") => tr(
+                "無法確認主機已清除登入資料，重開機後可能恢復原帳號。",
+                "Could not confirm sign-out on the host. The previous account may return after a reboot.",
+            ),
+            Some("pending") => tr("正在儲存帳號狀態…", "Saving account status…"),
             _ => "",
         };
-        let (linking, warned) = self.login.with_untracked(|login| (login.linking, login.note == CLEANUP));
+        let (linking, warned) =
+            self.login.with_untracked(|login| (login.linking, login.note == cleanup_label()));
         let mut note = None;
         if !state.logged_in() && state.logout_failed && !linking && self.attempt.borrow().is_none() {
-            note = Some(CLEANUP);
+            note = Some(cleanup_label());
         } else if (state.logged_in() || !state.logout_failed) && warned {
             note = Some("");
         }
@@ -407,9 +425,9 @@ impl Advanced {
         let mut next = self.login.get_untracked();
         next.name = name.unwrap_or_else(|| {
             match state.logged {
-                Some(true) => "已登入",
-                Some(false) => "未登入",
-                None => "待確認",
+                Some(true) => tr("已登入", "Signed in"),
+                Some(false) => tr("未登入", "Signed out"),
+                None => tr("待確認", "Pending"),
             }
             .into()
         });
@@ -427,7 +445,11 @@ impl Advanced {
         find::<HtmlButtonElement>(&self.dialog, ".ns-storage-open").set_disabled(state.logged == Some(false));
         let direct = app.playback.get().output.is_some_and(|output| output.actual == "source-pages");
         let mode: HtmlElement = find(&self.dialog, ".ns-mode");
-        mode.set_text_content(Some(if direct { "Source Pages 直送" } else { "待確認" }));
+        mode.set_text_content(Some(if direct {
+            tr("Source Pages 直送", "Source Pages direct")
+        } else {
+            tr("待確認", "Pending")
+        }));
     }
 
     /// Read whose account this is, once per login and pane.
@@ -465,7 +487,10 @@ impl Advanced {
 
     fn sign_out(self: &Rc<Self>, account: String, owner: String) {
         let Some(app) = self.app.upgrade() else { return };
-        let question = "要登出這台 NUC 的 TIDAL 嗎？播放會停止，當前曲列會關閉。";
+        let question = tr(
+            "要登出這台 NUC 的 TIDAL 嗎？播放會停止，當前曲列會關閉。",
+            "Sign out of TIDAL on this NUC? Playback will stop and the current queue will close.",
+        );
         if self.signing_out.get() || !confirm(question) {
             return;
         }
@@ -501,9 +526,12 @@ impl Advanced {
                     let warp = code == "disable_warp";
                     this.login.update(|login| {
                         login.note = if warp {
-                            "請先關閉 WARP，再登出。"
+                            tr("請先關閉 WARP，再登出。", "Turn off WARP before signing out.")
                         } else {
-                            "無法確認登出結果，請重新開啟設定。"
+                            tr(
+                                "無法確認登出結果，請重新開啟設定。",
+                                "Could not confirm sign-out. Reopen Settings.",
+                            )
                         }
                         .into();
                         login.locked = !warp;
@@ -550,9 +578,9 @@ impl Advanced {
         if !editable {
             let restarting = truthy(&data["restart_pending"]);
             let note = if restarting {
-                "主機正等候重啟。"
+                tr("主機正等候重啟。", "Reboot pending.")
             } else {
-                "此主機暫時只能查看 URB 上限。"
+                tr("此主機暫時只能查看 URB 上限。", "This host only reports the URB limit.")
             };
             return self.editor.show(move || view! { <p role="status">{note}</p> });
         }
@@ -565,7 +593,10 @@ impl Advanced {
         let (group, depth) = (RwSignal::new(split(&pending).0), RwSignal::new(pending.clone()));
         let (saving, note) = (
             RwSignal::new(false),
-            RwSignal::new(String::from("儲存後須重開 NUC 才生效。重開會退出本次 RAM Preview，回到磁碟版。")),
+            RwSignal::new(String::from(tr(
+                "儲存後須重開 NUC 才生效。重開會退出本次 RAM Preview，回到磁碟版。",
+                "Reboot the NUC to apply. This will exit RAM Preview and return to the disk version.",
+            ))),
         );
         let mut groups: Vec<String> = Vec::new();
         for profile in &known {
@@ -594,7 +625,7 @@ impl Advanced {
         let depths = move |group: String| {
             let rows = options(&group).into_iter().map(|profile| {
                 let cap = split(&profile).1;
-                let name = if cap == "0" { "預設".into() } else { format!("{cap} URB") };
+                let name = if cap == "0" { tr("預設", "Default").into() } else { format!("{cap} URB") };
                 let chosen = depth.with_untracked(|depth| *depth == profile);
                 view! { <option value=profile selected=chosen>{name}</option> }
             });
@@ -602,10 +633,10 @@ impl Advanced {
         };
         let packets = groups.into_iter().map(|value| {
             let name = match value.as_str() {
-                "default" => "驅動預設".into(),
-                "auto" => "自動".into(),
+                "default" => tr("驅動預設", "Driver defaults").into(),
+                "auto" => tr("自動", "Automatic").into(),
                 group => match group.strip_prefix("std") {
-                    Some(packets) => format!("{packets} 包"),
+                    Some(packets) => tr_format!("{packets} 包", "{packets} packets"),
                     None => limit(Some(group), group.split_once('x').and_then(|(_, cap)| cap.parse().ok())),
                 },
             };
@@ -623,7 +654,7 @@ impl Advanced {
             }
             let token = this.signal();
             saving.set(true);
-            note.set("正在儲存…".into());
+            note.set(tr("正在儲存…", "Saving…").into());
             let body = json!({"profile": profile, "expected_pending_profile": pending});
             let (this, busy, reply) = (this.clone(), busy.clone(), this.send(USB, token.clone(), Some(body)));
             leptos::task::spawn_local(async move {
@@ -634,20 +665,30 @@ impl Advanced {
                 busy.set(false);
                 match result {
                     Ok(data) if data["pending_profile"] == profile.as_str() => this.open(Pane::Signal),
-                    Err(code) if code == "conflict" => {
-                        note.set("其他裝置已變更設定，請重開此頁確認。".into())
-                    }
-                    _ => note.set("儲存未確認，請重開此頁檢查下次設定。".into()),
+                    Err(code) if code == "conflict" => note.set(
+                        tr(
+                            "其他裝置已變更設定，請重開此頁確認。",
+                            "Another device changed the settings. Reopen this page to check them.",
+                        )
+                        .into(),
+                    ),
+                    _ => note.set(
+                        tr(
+                            "儲存未確認，請重開此頁檢查下次設定。",
+                            "Save unconfirmed. Reopen this page to check the next boot settings.",
+                        )
+                        .into(),
+                    ),
                 }
             });
         };
         view! {
-            <label class="ns-field">"每個 URB 的封包數"
+            <label class="ns-field">{tr("每個 URB 的封包數", "Packets per URB")}
                 <select class="ns-packets" disabled=move || saving.get() on:change=choose>{packets}</select></label>
-            <label class="ns-field" hidden=move || !many()>"URB 深度"
+            <label class="ns-field" hidden=move || !many()>{tr("URB 深度", "URB depth")}
                 <select class="ns-depth" disabled=move || saving.get()
                     on:change=move |event| depth.set(event_target_value(&event))>{crate::dom::options(group, depths)}</select></label>
-            <button type="button" class="ns-action" disabled=unchanged on:click=save>"儲存下次開機設定"</button>
+            <button type="button" class="ns-action" disabled=unchanged on:click=save>{tr("儲存下次開機設定", "Save for next boot")}</button>
             <p role="status">{move || note.get()}</p>
         }
     }
@@ -671,18 +712,18 @@ fn login_view(login: RwSignal<Login>) -> impl IntoView {
     let name = move || login.with(|l| l.name.clone());
     view! {
         <div class="ns-row"><span class="ns-auth" title=name>{name}</span>
-            <button type="button" class="ns-signin" hidden=read(|l| !l.can_sign_in) disabled=read(|l| l.linking)>"登入"</button>
-            <button type="button" class="ns-signout" hidden=read(|l| !l.known) disabled=read(|l| l.locked)>"登出"</button></div>
+            <button type="button" class="ns-signin" hidden=read(|l| !l.can_sign_in) disabled=read(|l| l.linking)>{tr("登入", "Sign in")}</button>
+            <button type="button" class="ns-signout" hidden=read(|l| !l.known) disabled=read(|l| l.locked)>{tr("登出", "Sign out")}</button></div>
         <div class="ns-retained" hidden=read(|l| !l.retained)>
-            <p>"原綁定已保留。請用原帳號重新登入，或解除綁定後換帳。"</p>
+            <p>{tr("原綁定已保留。請用原帳號重新登入，或解除綁定後換帳。", "Your account is still linked. Sign back in with that account or unlink it to switch accounts.")}</p>
             <button type="button" class="ns-release ns-action" disabled=read(|l| l.linking || l.locked)>
-                "解除原帳號綁定"</button></div>
+                {tr("解除原帳號綁定", "Unlink previous account")}</button></div>
         <div class="ns-challenge" hidden=read(|l| l.code.is_none())>
-            <p>"在 TIDAL 裝置連結頁輸入此代碼，完成後回到這裡。"</p>
+            <p>{tr("在 TIDAL 裝置連結頁輸入此代碼，完成後回到這裡。", "Enter this code on the TIDAL device page, then return here.")}</p>
             <strong class="ns-code">{move || login.with(|l| l.code.clone())}</strong>
             <a href="https://link.tidal.com/" target="_blank" rel="noopener noreferrer"
-                referrerpolicy="no-referrer">"開啟 TIDAL"</a>
-            <button type="button" class="ns-cancel-login">"取消連結"</button></div>
+                referrerpolicy="no-referrer">{tr("開啟 TIDAL", "Open TIDAL")}</a>
+            <button type="button" class="ns-cancel-login">{tr("取消連結", "Cancel linking")}</button></div>
         <p role="status" class="ns-account-note">{move || login.with(|l| l.note.clone())}</p>
         <p role="status" class="ns-account-sync">{move || login.with(|l| l.sync)}</p>
     }
@@ -741,8 +782,8 @@ struct StorageForm {
 impl StorageForm {
     fn new(advanced: &Rc<Advanced>) -> Self {
         let face = StorageFace {
-            note: "正在讀取容量…".into(),
-            save: "預覽變更",
+            note: tr("正在讀取容量…", "Reading limits…").into(),
+            save: tr("預覽變更", "Preview changes"),
             busy: true,
             ..StorageFace::default()
         };
@@ -779,33 +820,33 @@ impl StorageForm {
                     view! { <option value=n.to_string() selected=n == chosen>{n.to_string()}</option> }
                 });
                 view! {
-                    <label class="ns-field">"單曲 PCM 上限（GiB）"
+                    <label class="ns-field">{tr("單曲 PCM 上限（GiB）", "PCM limit per track (GiB)")}
                         <select name="pcm" aria-describedby="ns-pcm-note" required node_ref=pcm_ref disabled=locked>
                             {options.collect_view()}</select></label>
-                    <p id="ns-pcm-note">"最高檔比 4 GiB 少一幀（S32 雙聲道為 8 位元組）。用量隨曲長變化，受總 RAM 和可用記憶體限制。"</p>
+                    <p id="ns-pcm-note">{tr("最高檔比 4 GiB 少一幀（S32 雙聲道為 8 位元組）。用量隨曲長變化，受總 RAM 和可用記憶體限制。", "The maximum is one frame below 4 GiB (8 bytes for stereo S32). Actual use depends on track length, the RAM limit and available memory.")}</p>
                 }
             })
         };
         view! {
             <form on:input=move |_| edited() on:submit=move |event| { event.prevent_default(); submitted() }>
-                <label class="ns-field">"音訊 RAM 上限（GiB）"
+                <label class="ns-field">{tr("音訊 RAM 上限（GiB）", "Audio RAM limit (GiB)")}
                     <input name="ram" type="number" inputmode="decimal" min="0" step="any" required
                         node_ref=self.ram_ref disabled=locked/></label>
-                <label class="ns-field">"磁碟快取上限（GiB）"
+                <label class="ns-field">{tr("磁碟快取上限（GiB）", "Disk cache limit (GiB)")}
                     <input name="disk" type="number" inputmode="decimal" min="0" step="any" required
                         node_ref=self.disk_ref disabled=locked/></label>
                 {song}
                 <p class="ns-usage">{move || face.with(|f| f.usage.clone())}</p>
-                <p>"RAM 包含現播、上一首與預載。磁碟快取保留下載的原始壓縮音訊。"</p>
+                <p>{tr("RAM 包含現播、上一首與預載。磁碟快取保留下載的原始壓縮音訊。", "RAM holds the current, previous and preloaded tracks. The disk cache stores the original compressed audio.")}</p>
                 <p class="ns-storage-note" role="status">{move || face.with(|f| f.note.clone())}</p>
                 <button class="ns-action" type="submit" disabled=read(|f| f.busy || !f.ready || !f.changed)>
                     {move || face.with(|f| f.save)}</button>
                 <button type="button" class="ns-dismiss" hidden=read(|f| !f.review) disabled=read(|f| f.busy)
-                    on:click=move |_| dismissed()>"取消變更"</button>
+                    on:click=move |_| dismissed()>{tr("取消變更", "Cancel changes")}</button>
             </form>
             <button type="button" class="ns-stop ns-row" hidden=read(|f| !f.stop) disabled=read(|f| f.stopping)
-                on:click=move |_| stopped()>"停止播放以調整容量"</button>
-            <button type="button" class="ns-row ns-return" on:click=move |_| back()>"返回設定"</button>
+                on:click=move |_| stopped()>{tr("停止播放以調整容量", "Stop playback to adjust limits")}</button>
+            <button type="button" class="ns-row ns-return" on:click=move |_| back()>{tr("返回設定", "Back to Settings")}</button>
         }
     }
 
@@ -843,7 +884,7 @@ impl StorageForm {
         } else {
             &data["disk_used_bytes"]
         };
-        let usage = format!("磁碟快取已用 {}", gib(used));
+        let usage = tr_format!("磁碟快取已用 {}", "Disk cache used {}", gib(used));
         self.face.update(|face| face.usage = usage);
     }
 
@@ -862,7 +903,7 @@ impl StorageForm {
                 safe_int(bytes).filter(|b| (1..=4).any(|n| n * GIB as u64 == *b)).map(|b| b / GIB as u64)
             });
             let Some(data) = data.filter(|_| song != Some(None)) else {
-                return form.say("無法讀取容量，請稍後重試。");
+                return form.say(tr("無法讀取容量，請稍後重試。", "Could not read limits. Try again later."));
             };
             form.pcm.set(song.flatten());
             form.show(&data);
@@ -870,13 +911,16 @@ impl StorageForm {
             let Some(app) = form.advanced.app.upgrade() else { return };
             let state = app.state();
             if !state.enabled || !state.logged_in() {
-                return form.say("此主機僅提供檢視。");
+                return form.say(tr("此主機僅提供檢視。", "Read-only on this host."));
             }
             form.face.update(|face| face.ready = true);
             form.edit();
             let s = app.playback.get();
             if s.phase != Phase::Idle {
-                form.say("調整容量前請先停止播放。暫停仍會占用音訊記憶體。");
+                form.say(tr(
+                    "調整容量前請先停止播放。暫停仍會占用音訊記憶體。",
+                    "Stop playback first. Paused tracks still occupy audio memory.",
+                ));
                 let can_stop = s.target.is_some() && s.pending.is_none() && s.phase.active();
                 form.face.update(|face| face.stop = can_stop);
                 form.playing.replace(Some(s));
@@ -891,7 +935,7 @@ impl StorageForm {
         let changed = self.changed();
         self.face.update(|face| {
             face.review = false;
-            face.save = "預覽變更";
+            face.save = tr("預覽變更", "Preview changes");
             face.note = String::new();
             face.busy = false;
             face.changed = changed;
@@ -909,7 +953,10 @@ impl StorageForm {
 
     fn stop(self: &Rc<Self>) {
         let Some(s) = self.playing.borrow().clone() else { return };
-        let question = "停止目前播放並釋放音訊，再調整儲存容量？";
+        let question = tr(
+            "停止目前播放並釋放音訊，再調整儲存容量？",
+            "Stop playback and release audio memory to adjust storage limits?",
+        );
         if self.face.with_untracked(|face| face.stopping) || !confirm(question) {
             return;
         }
@@ -927,7 +974,10 @@ impl StorageForm {
                 }
             }
             if form.live() {
-                form.say("尚未確認停播，請返回檢查播放器。");
+                form.say(tr(
+                    "尚未確認停播，請返回檢查播放器。",
+                    "Stop unconfirmed. Go back and check the player.",
+                ));
             }
         });
     }
@@ -940,7 +990,10 @@ impl StorageForm {
         let (ram, disk) = (Self::number(self.ram_ref) * GIB, Self::number(self.disk_ref) * GIB);
         let whole = |n: f64| n.is_finite() && (0.0..9_007_199_254_740_992.0).contains(&n.round());
         if !whole(ram) || !whole(disk) || ram.round() <= 0.0 {
-            return self.say("RAM 須大於零，磁碟容量不可小於零。");
+            return self.say(tr(
+                "RAM 須大於零，磁碟容量不可小於零。",
+                "RAM must be positive and disk capacity cannot be negative.",
+            ));
         }
         let mut values =
             json!({"ram_limit_bytes": ram.round() as u64, "disk_limit_bytes": disk.round() as u64});
@@ -953,14 +1006,19 @@ impl StorageForm {
         {
             self.confirmed.set(true);
             let freed = gib(&review["estimated_freed_bytes"]);
-            self.say(format!("將立即刪除約 {freed} 的本機音訊快取，之後重聽需要重新下載。"));
-            return self.face.update(|face| face.save = "確認儲存並清除快取");
+            self.say(tr_format!("將立即刪除約 {freed} 的本機音訊快取，之後重聽需要重新下載。", "This clears about {freed} of cached audio now. Tracks will download again the next time you play them."));
+            return self.face.update(|face| face.save = tr("確認儲存並清除快取", "Save and clear cache"));
         }
         self.advanced.saving.set(true);
         let first = review.is_none();
         self.face.update(|face| {
             face.busy = true;
-            face.note = if first { "正在檢查容量…" } else { "正在儲存…" }.into();
+            face.note = if first {
+                tr("正在檢查容量…", "Checking limits…")
+            } else {
+                tr("正在儲存…", "Saving…")
+            }
+            .into();
         });
         let (path, mut body) =
             (if first { format!("{STORAGE}/preview") } else { STORAGE.into() }, values.clone());
@@ -978,10 +1036,17 @@ impl StorageForm {
             if let Err(code) = result {
                 form.edit();
                 form.say(match code.as_str() {
-                    "stale_preview" => "快取內容已變更，請重新預覽。",
-                    "playback_active" => "請先停止播放並等候下載結束。",
-                    "invalid_limits" => "主機無法套用此容量。",
-                    _ => "未確認儲存結果，請重新開啟此頁檢查。",
+                    "stale_preview" => {
+                        tr("快取內容已變更，請重新預覽。", "The cache changed. Preview again.")
+                    }
+                    "playback_active" => {
+                        tr("請先停止播放並等候下載結束。", "Stop playback and wait for downloads to finish.")
+                    }
+                    "invalid_limits" => tr("主機無法套用此容量。", "The host cannot apply these limits."),
+                    _ => tr(
+                        "未確認儲存結果，請重新開啟此頁檢查。",
+                        "Save unconfirmed. Reopen this page to check.",
+                    ),
                 });
             }
             form.advanced.saving.set(false);
@@ -1005,9 +1070,9 @@ impl StorageForm {
             self.base.replace(Some(data));
             self.edit();
             self.say(if failed {
-                "已儲存，部分快取未能清除。"
+                tr("已儲存，部分快取未能清除。", "Saved. Some cached files could not be removed.")
             } else {
-                "已儲存容量設定。"
+                tr("已儲存容量設定。", "Storage limits saved.")
             });
             return Ok(());
         }
@@ -1017,14 +1082,15 @@ impl StorageForm {
         let note = if clears {
             let (freed, left) =
                 (gib(&data["estimated_freed_bytes"]), gib(&data["estimated_remaining_bytes"]));
-            format!("預計釋放 {freed}，剩餘 {left}。")
+            tr_format!("預計釋放 {freed}，剩餘 {left}。", "Expected to free {freed}, leaving {left}.")
         } else {
-            "不需刪除現有快取。".into()
+            tr("不需刪除現有快取。", "No cached audio needs to be removed.").into()
         };
         self.face.update(|face| {
             face.review = true;
             face.note = note;
-            face.save = if clears { "繼續確認" } else { "儲存設定" };
+            face.save =
+                if clears { tr("繼續確認", "Continue") } else { tr("儲存設定", "Save settings") };
         });
         self.review.replace(Some(data));
         Ok(())

@@ -10,8 +10,10 @@ use leptos::prelude::*;
 use remote_core::contract::{Phase, Snapshot, Version};
 use remote_core::io::{AbortHandle, AbortSignal, Host, Request, Timer};
 use remote_core::json::safe_int;
+use remote_core::language::tr;
 use remote_core::launcher::{install_url, origin};
 use remote_core::listen::Subscription;
+use remote_core::tr_format;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -101,13 +103,37 @@ pub struct Settings {
 
 fn boot_mode(mode: &str) -> Option<(&'static str, &'static str)> {
     Some(match mode {
-        "l3_ready" => ("L3 已就緒", "OUT 1 包 × 1 URB，IN 回授 1 個 URB。"),
-        "l3_confirming" => ("L3 確認中", "正在確認開機狀態，稍後可重開設定查看。"),
-        "daily" => ("日用原版", "本次開機使用原版 USB 驅動。"),
-        "daily_confirming" => ("日用確認中", "正在確認原版驅動的開機狀態。"),
-        "rollback_pending" => ("待回退", "主機已排定下次開機回退。"),
-        "rolling_back" => ("回退中", "主機正在回退，待重新開機後再確認。"),
-        "unverified" => ("未驗證", "無法確認本次開機的音訊模式。"),
+        "l3_ready" => (
+            tr("L3 已就緒", "L3 ready"),
+            tr(
+                "OUT 1 包 × 1 URB，IN 回授 1 個 URB。",
+                "OUT · 1 packet per URB, 1 URB in flight. IN · 1 feedback URB.",
+            ),
+        ),
+        "l3_confirming" => (
+            tr("L3 確認中", "Checking L3"),
+            tr("正在確認開機狀態，稍後可重開設定查看。", "Checking boot status. Reopen Settings shortly."),
+        ),
+        "daily" => (
+            tr("日用原版", "Stock driver"),
+            tr("本次開機使用原版 USB 驅動。", "Booted with the stock USB driver."),
+        ),
+        "daily_confirming" => (
+            tr("日用確認中", "Checking driver"),
+            tr("正在確認原版驅動的開機狀態。", "Checking stock driver boot status."),
+        ),
+        "rollback_pending" => (
+            tr("待回退", "Rollback pending"),
+            tr("主機已排定下次開機回退。", "Rollback scheduled for the next boot."),
+        ),
+        "rolling_back" => (
+            tr("回退中", "Rolling back"),
+            tr("主機正在回退，待重新開機後再確認。", "Rollback in progress. Check again after rebooting."),
+        ),
+        "unverified" => (
+            tr("未驗證", "Unverified"),
+            tr("無法確認本次開機的音訊模式。", "Could not confirm the audio mode for this boot."),
+        ),
         _ => return None,
     })
 }
@@ -115,7 +141,7 @@ fn boot_mode(mode: &str) -> Option<(&'static str, &'static str)> {
 fn joined(parts: Vec<Option<String>>) -> String {
     let text = parts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
     if text.is_empty() {
-        "未知".into()
+        tr("未知", "Unknown").into()
     } else {
         text
     }
@@ -127,11 +153,11 @@ fn khz(rate: Option<u64>) -> Option<String> {
 
 /// The driver's packets per URB and depth, in words.
 pub fn limit(profile: Option<&str>, cap: Option<u64>) -> String {
-    let unknown = || "未知".to_owned();
+    let unknown = || tr("未知", "Unknown").to_owned();
     let Some(cap) = cap.filter(|cap| *cap <= 6) else { return unknown() };
     let own = cap.to_string();
     let Some(profile) = profile.filter(|profile| *profile != own) else {
-        return if cap > 0 { format!("{cap} URB") } else { "驅動預設".into() };
+        return if cap > 0 { format!("{cap} URB") } else { tr("驅動預設", "Driver defaults").into() };
     };
     let standard = profile.strip_prefix("std");
     let parts = standard.unwrap_or(profile).split_once('x');
@@ -140,9 +166,9 @@ pub fn limit(profile: Option<&str>, cap: Option<u64>) -> String {
         number && *depth == own
     });
     let Some((packets, _)) = packets else { return unknown() };
-    let depth = if cap > 0 { format!("{cap} URB") } else { "自動深度".into() };
-    let feedback = if standard.is_some() { "" } else { "（平均回授）" };
-    format!("{packets} 包 × {depth}{feedback}")
+    let depth = if cap > 0 { format!("{cap} URB") } else { tr("自動深度", "Automatic depth").into() };
+    let feedback = if standard.is_some() { "" } else { tr("（平均回授）", " (averaged feedback)") };
+    tr_format!("{packets} 包 × {depth}{feedback}", "{packets} packets × {depth}{feedback}")
 }
 
 fn preference(name: &'static str, label: &'static str) -> impl IntoView {
@@ -281,10 +307,10 @@ impl Settings {
         let available = dac.filter(|dac| live && dac.selected == Some(true)).and_then(|dac| dac.available);
         let name = dac.and_then(|dac| dac.name.clone()).filter(|_| available == Some(true));
         let status = match available {
-            _ if deselected => "未選擇",
-            Some(false) => "離線",
-            Some(true) => "已選且可用",
-            None => "待確認",
+            _ if deselected => tr("未選擇", "No device selected"),
+            Some(false) => tr("離線", "Offline"),
+            Some(true) => tr("已選且可用", "Selected and available"),
+            None => tr("待確認", "Pending"),
         };
         let epoch = version.map(|v| v.epoch.clone());
         if *self.epoch.borrow() != epoch {
@@ -317,7 +343,7 @@ impl Settings {
         let kept = self.confirmed.borrow().clone().filter(|_| s.phase != Phase::Playing);
         let known = name.or_else(|| configured.or(kept).filter(|_| available != Some(false)));
         let quality = s.source_quality.as_ref().map_or_else(
-            || "未知".into(),
+            || tr("未知", "Unknown").into(),
             |q| {
                 joined(vec![
                     Some(q.codec.clone()),
@@ -328,20 +354,20 @@ impl Settings {
             },
         );
         let output = s.output.as_ref().filter(|_| s.phase == Phase::Playing).map_or_else(
-            || "未知".into(),
+            || tr("未知", "Unknown").into(),
             |o| {
                 let depth = o.bit_depth.map(|depth| format!("{depth} bit"));
-                joined(vec![depth, khz(o.rate), o.channels.map(|n| format!("{n} 聲道"))])
+                joined(vec![depth, khz(o.rate), o.channels.map(|n| tr_format!("{n} 聲道", "{n} channels"))])
             },
         );
         let source = match s.source.as_deref() {
             Some("tidal") => "TIDAL",
             Some(other) => other,
-            None => "未知",
+            None => tr("未知", "Unknown"),
         };
         let path = Path {
             label: known.clone().unwrap_or_else(|| status.into()),
-            name: known.unwrap_or_else(|| "未知".into()),
+            name: known.unwrap_or_else(|| tr("未知", "Unknown").into()),
             status,
             source: source.to_owned(),
             quality,
@@ -367,18 +393,18 @@ impl Settings {
             && data["active_cap"] == data["pending_cap"]
             && data["active_profile"] == data["pending_profile"];
         let pending = if data["pending_cap"].is_null() || unchanged {
-            "無".to_owned()
+            tr("無", "None").to_owned()
         } else {
             limit(data["pending_profile"].as_str(), cap("pending_cap"))
         };
         self.usb.set(Usb {
             active: match reading {
-                Reading::Loading => "讀取中…".into(),
-                _ if active == "未知" => "未回報".into(),
+                Reading::Loading => tr("讀取中…", "Reading…").into(),
+                _ if active == tr("未知", "Unknown") => tr("未回報", "Not reported").into(),
                 _ => active,
             },
             pending: supported.then_some(pending),
-            restart: restart.map(|restart| if restart { "是" } else { "否" }),
+            restart: restart.map(|restart| if restart { tr("是", "Yes") } else { tr("否", "No") }),
         });
         self.advanced.usb(reading);
     }
@@ -395,8 +421,8 @@ impl Settings {
         let mode = mode.filter(|mode| *mode != "l3_ready" || ready).unwrap_or("unverified");
         let (label, text) = boot_mode(mode).unwrap_or_default();
         let dac = match field("d90se_detected").as_bool() {
-            Some(true) => "已偵測到 D90SE。\n",
-            Some(false) => "未偵測到 D90SE。\n",
+            Some(true) => tr("已偵測到 D90SE。\n", "D90SE detected.\n"),
+            Some(false) => tr("未偵測到 D90SE。\n", "D90SE not detected.\n"),
             None => "",
         };
         self.boot.set(Some(Boot { mode: mode.into(), label, text: format!("{dac}{text}") }));
@@ -453,19 +479,27 @@ impl Settings {
         let hidden = self.app.upgrade().is_some_and(|app| app.state().logged == Some(false));
         let mut warp = Warp { hidden, disabled: true, note: note.into(), ..Warp::default() };
         match state {
-            None => warp.route = if data.is_none() { "待確認" } else { "不可用" },
+            None => {
+                warp.route =
+                    if data.is_none() { tr("待確認", "Pending") } else { tr("不可用", "Unavailable") }
+            }
             Some(((running, enabled), ready)) => {
                 warp.disabled = self.changing.get();
                 warp.on = enabled || running;
                 warp.route = match (enabled, ready) {
-                    (true, true) => "已啟用",
-                    (true, false) => "未就緒",
-                    _ => "直連",
+                    (true, true) => tr("已啟用", "Enabled"),
+                    (true, false) => tr("未就緒", "Not ready"),
+                    _ => tr("直連", "Direct"),
                 };
                 if note.is_empty() && enabled && !ready {
-                    warp.note = "WARP 無法使用，請切回直連。".into();
+                    warp.note =
+                        tr("WARP 無法使用，請切回直連。", "WARP unavailable. Switch back to direct.").into();
                 } else if note.is_empty() && running && !enabled {
-                    warp.note = "服務仍在執行，可關閉以釋放記憶體。".into();
+                    warp.note = tr(
+                        "服務仍在執行，可關閉以釋放記憶體。",
+                        "The service is still running. Turn it off to free memory.",
+                    )
+                    .into();
                 }
             }
         }
@@ -494,7 +528,12 @@ impl Settings {
         self.changing.set(true);
         self.warp.update(|warp| {
             warp.disabled = true;
-            warp.note = if enabled { "正在啟動 WARP…" } else { "正在關閉 WARP…" }.into();
+            warp.note = if enabled {
+                tr("正在啟動 WARP…", "Starting WARP…")
+            } else {
+                tr("正在關閉 WARP…", "Stopping WARP…")
+            }
+            .into();
         });
         let request = Request::post(WARP, json!({"enabled": enabled}), 36000, AbortSignal::default());
         let (this, reply) = (self.clone(), self.host.request(request));
@@ -510,9 +549,12 @@ impl Settings {
                 return this.show_warp(Some(&result), "");
             }
             this.read_warp(if result["error"] == "warp_busy" {
-                "下載或連線使用中，請稍後再試。"
+                tr("下載或連線使用中，請稍後再試。", "Download or connection in use. Try again later.")
             } else {
-                "切換未確認，請確認服務狀態後再試。"
+                tr(
+                    "切換未確認，請確認服務狀態後再試。",
+                    "Switch unconfirmed. Check service status and try again.",
+                )
             });
         });
     }
@@ -587,7 +629,7 @@ fn markup(
     let info = move || {
         view! {
             <div class="ns-boot-info" aria-live="polite" hidden=move || boot.with(Option::is_none)>
-                <dl><div><dt>"本次開機"</dt>
+                <dl><div><dt>{tr("本次開機", "Current boot")}</dt>
                     <dd>{move || boot.with(|b| b.as_ref().map(|b| b.label).unwrap_or_default())}</dd></div></dl>
                 <p>{move || boot.with(|b| b.as_ref().map(|b| b.text.clone()).unwrap_or_default())}</p>
             </div>
@@ -599,7 +641,7 @@ fn markup(
     view! {
         <div class="ns-dock">
             <button type="button" class="ns-device" aria-haspopup="dialog"
-                aria-label=move || format!("訊號路徑，{}", label())
+                aria-label=move || tr_format!("訊號路徑，{}", "Signal path, {}", label())
                 aria-describedby=move || badge().then_some("ns-boot")>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/>
                     <path d="M6 12h3"/><circle cx="16" cy="12" r="3"/></svg><span>{label}</span>
@@ -607,74 +649,80 @@ fn markup(
                     data-mode=move || boot.with(|b| b.as_ref().map(|b| b.mode.clone()))>
                     {move || boot.with(|b| b.as_ref().map(|b| b.label).unwrap_or_default())}</small>
             </button>
-            <button type="button" class="ns-gear" aria-label="設定" aria-haspopup="dialog">
+            <button type="button" class="ns-gear" aria-label={tr("設定", "Settings")} aria-haspopup="dialog">
                 <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/>
                     <path d="M9.5 2h5l.7 2.7 2 1.2 2.7-.7 2.5 4.3-2 2v1l2 2-2.5 4.3-2.7-.7-2 1.2-.7 2.7h-5l-.7-2.7-2-1.2-2.7.7-2.5-4.3 2-2v-1l-2-2 2.5-4.3 2.7.7 2-1.2Z"/></svg>
-                <span>"設定"</span>
+                <span>{tr("設定", "Settings")}</span>
             </button>
         </div>
         <dialog class="ns-dialog" aria-labelledby="ns-heading">
             <div class="ns-head"><h2 id="ns-heading">{move || match pane.get() {
-                    Pane::Storage => "進階音訊儲存",
-                    Pane::Signal => "訊號路徑",
-                    Pane::Settings => "設定",
+                    Pane::Storage => tr("進階音訊儲存", "Audio storage"),
+                    Pane::Signal => tr("訊號路徑", "Signal path"),
+                    Pane::Settings => tr("設定", "Settings"),
                 }}</h2>
-                <button type="button" class="ns-close" aria-label="關閉" autofocus>"×"</button>
+                <button type="button" class="ns-close" aria-label={tr("關閉", "Close")} autofocus>"×"</button>
             </div>
             <section class="ns-settings" hidden=move || pane.get() != Pane::Settings>
-                <h3>"音訊輸出"</h3>
+                <h3>{tr("音訊輸出", "Audio output")}</h3>
                 {info()}
-                <button type="button" class="ns-row ns-path">"訊號路徑與 URB"<span>{label}</span></button>
-                <h3>"系統"</h3>
-                <button type="button" class="ns-row ns-storage-open">"進階音訊儲存"</button>
-                <h3>"外觀"</h3>
-                {preference(PREFERENCES[0], "背景跟隨封面色")}
-                {preference(PREFERENCES[1], "顯示音源規格")}
-                <p>"外觀設定只適用於此分頁，重新整理後重設。"</p>
+                <button type="button" class="ns-row ns-path">{tr("訊號路徑與 URB", "Signal path & URBs")}<span>{label}</span></button>
+                <h3>{tr("系統", "System")}</h3>
+                <button type="button" class="ns-row ns-storage-open">{tr("進階音訊儲存", "Audio storage")}</button>
+                <label class="ns-row"><span>{tr("語言", "Language")}</span>
+                    <select class="ns-language" on:change=|event| change_language(&event_target_value(&event))>
+                        <option value="zh-Hant" selected=!remote_core::language::english()>"繁體中文"</option>
+                        <option value="en" selected=remote_core::language::english()>"English"</option>
+                    </select>
+                </label>
+                <h3>{tr("外觀", "Appearance")}</h3>
+                {preference(PREFERENCES[0], tr("背景跟隨封面色", "Match background to artwork"))}
+                {preference(PREFERENCES[1], tr("顯示音源規格", "Show source format"))}
+                <p>{tr("外觀設定只適用於此分頁，重新整理後重設。", "Appearance settings apply to this tab and reset on refresh.")}</p>
                 <h3>"TIDAL"</h3>
                 <div class="ns-login ns-catalog"></div>
                 <div class="ns-library" hidden></div>
                 <label class="ns-row ns-warp-row" hidden=move || warp.with(|w| w.hidden)>"WARP"
                     <span class="ns-route">{move || warp.with(|w| w.route)}</span>
-                    <input type="checkbox" role="switch" aria-label="啟用 WARP" class="ns-toggle-warp"
+                    <input type="checkbox" role="switch" aria-label={tr("啟用 WARP", "Enable WARP")} class="ns-toggle-warp"
                         aria-describedby="ns-warp-note" disabled=move || warp.with(|w| w.disabled)
                         prop:checked=move || warp.with(|w| w.on)/></label>
                 <p class="ns-warp-note" id="ns-warp-note" role="status">{move || warp.with(|w| w.note.clone())}</p>
                 <div class="ns-home">
-                    <h3>"主畫面"</h3>
+                    <h3>{tr("主畫面", "Home screen")}</h3>
                     <a class="ns-row ns-install" target="_blank" rel="noopener noreferrer"
-                        referrerpolicy="no-referrer" hidden>"安裝 Extreme"
+                        referrerpolicy="no-referrer" hidden>{tr("安裝 Extreme", "Install Extreme")}
                         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg>
                     </a>
-                    <p>"iPhone 請在 Safari 點「分享」，再選「加入主畫面」。"<br/>
-                        "Android 請在 Chrome 選單選「加到主畫面」。使用區網 HTTP 網址時，可能只會建立捷徑。"</p>
+                    <p>{tr("iPhone 請在 Safari 點「分享」，再選「加入主畫面」。", "On iPhone, tap Share in Safari, then Add to Home Screen.")}<br/>
+                        {tr("Android 請在 Chrome 選單選「加到主畫面」。使用區網 HTTP 網址時，可能只會建立捷徑。", "On Android, choose Add to Home screen in Chrome. A local HTTP address may only create a shortcut.")}</p>
                 </div>
                 <div class="ns-connection" hidden>
-                    <h3>"目前連線"</h3>
-                    <div class="ns-row"><span></span><button type="button">"更換播放器"</button></div>
+                    <h3>{tr("目前連線", "Connected to")}</h3>
+                    <div class="ns-row"><span></span><button type="button">{tr("更換播放器", "Switch player")}</button></div>
                 </div>
             </section>
             <section class="ns-signal" hidden=move || pane.get() != Pane::Signal>
                 <dl>
-                    {row("來源", "ns-source", |p| p.source.clone())}
-                    {row("實得格式", "ns-quality", |p| p.quality.clone())}
-                    {row("輸出格式", "ns-output", |p| p.output.clone())}
+                    {row(tr("來源", "Source"), "ns-source", |p| p.source.clone())}
+                    {row(tr("實得格式", "Received format"), "ns-quality", |p| p.quality.clone())}
+                    {row(tr("輸出格式", "Output format"), "ns-output", |p| p.output.clone())}
                     {row("DAC", "ns-name", |p| p.name.clone())}
-                    <div><dt>"輸出狀態"</dt>
+                    <div><dt>{tr("輸出狀態", "Output status")}</dt>
                         <dd class="ns-status" role="status">{move || path.with(|p| p.status)}</dd></div>
                 </dl>
-                <h3>"USB 傳輸設定"</h3>
+                <h3>{tr("USB 傳輸設定", "USB transfer settings")}</h3>
                 {info()}
-                <div class="ns-geometry"><dl><div><dt>"播放模式"</dt><dd class="ns-mode"></dd></div></dl></div>
+                <div class="ns-geometry"><dl><div><dt>{tr("播放模式", "Playback mode")}</dt><dd class="ns-mode"></dd></div></dl></div>
                 <dl aria-live="polite">
-                    <div><dt>"USB 生效上限"</dt><dd class="ns-active">{move || usb.with(|u| u.active.clone())}</dd></div>
-                    <div hidden=move || usb.with(|u| u.pending.is_none())><dt>"待套用"</dt>
+                    <div><dt>{tr("USB 生效上限", "Active USB limit")}</dt><dd class="ns-active">{move || usb.with(|u| u.active.clone())}</dd></div>
+                    <div hidden=move || usb.with(|u| u.pending.is_none())><dt>{tr("待套用", "Next boot")}</dt>
                         <dd class="ns-pending">{move || usb.with(|u| u.pending.clone())}</dd></div>
-                    <div hidden=move || usb.with(|u| u.restart.is_none())><dt>"需重啟"</dt>
+                    <div hidden=move || usb.with(|u| u.restart.is_none())><dt>{tr("需重啟", "Reboot required")}</dt>
                         <dd class="ns-restart">{move || usb.with(|u| u.restart)}</dd></div>
                 </dl>
                 <div class="ns-urb-editor"></div>
-                <button type="button" class="ns-row ns-back" aria-label="設定">"設定"</button>
+                <button type="button" class="ns-row ns-back" aria-label={tr("設定", "Settings")}>{tr("設定", "Settings")}</button>
             </section>
             <section class="ns-storage" hidden=move || pane.get() != Pane::Storage></section>
         </dialog>
@@ -691,14 +739,20 @@ fn launcher(place: &HtmlElement) -> Vec<Listener> {
         let agent = navigator.user_agent().unwrap_or_default();
         let tablet = navigator.platform().is_ok_and(|p| p == "MacIntel") && navigator.max_touch_points() > 1;
         if ["iPhone", "iPad", "iPod"].iter().any(|device| agent.contains(device)) || tablet {
-            guide.set_text_content(Some("在 Safari 開啟此頁，點「分享」，再選「加入主畫面」。"));
+            guide.set_text_content(Some(tr(
+                "在 Safari 開啟此頁，點「分享」，再選「加入主畫面」。",
+                "Open this page in Safari, tap Share, then Add to Home Screen.",
+            )));
         } else if window().location().protocol().is_ok_and(|protocol| protocol == "http:") {
             let install: HtmlElement = find(&home, ".ns-install");
             let location = window().location();
             let (host, port) = (location.hostname().unwrap_or_default(), location.port().unwrap_or_default());
             let _ = install.set_attribute("href", &install_url(LAUNCHER, &host, &port));
             install.set_hidden(false);
-            guide.set_text_content(Some("請用 Chrome 開啟安裝頁，依提示配對播放器。"));
+            guide.set_text_content(Some(tr(
+                "請用 Chrome 開啟安裝頁，依提示配對播放器。",
+                "Open the install page in Chrome and follow the pairing instructions.",
+            )));
         }
         return Vec::new();
     };
@@ -733,4 +787,10 @@ fn launcher(place: &HtmlElement) -> Vec<Listener> {
     };
     let _ = parent.post_message(&"extreme:ready".into(), origin(LAUNCHER));
     vec![listening, leaving]
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_name = changeRemoteLanguage)]
+    fn change_language(value: &str);
 }

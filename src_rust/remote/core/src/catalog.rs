@@ -6,6 +6,7 @@
 use crate::io::AbortSignal;
 use crate::json::{safe_int, text, trim, truthy};
 use crate::nuc_cache::{section_id, Feature, NucCatalog, Shelf};
+use crate::tr_format;
 use futures::future::LocalBoxFuture;
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -468,7 +469,8 @@ fn library_rows(image: Image, shelf: Shelf, key: Option<&str>) -> Result<Page, C
         let row = |p: &Value| {
             let mut row = object(p);
             row["id"] = p["key"].clone();
-            row["sub_title"] = json!(safe_int(&p["count"]).map(|n| format!("{n} 首")).unwrap_or_default());
+            row["sub_title"] =
+                json!(safe_int(&p["count"]).map(|n| tr_format!("{n} 首", "{n} tracks")).unwrap_or_default());
             row
         };
         return Ok(Page {

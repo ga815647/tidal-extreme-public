@@ -18,9 +18,40 @@
   <link rel="stylesheet" href="./player.css?v=8">
   <link rel="stylesheet" href="./browse.css?v=ab0229026c8e">
   <link rel="stylesheet" href="./queue.css?v=4">
-  <link rel="stylesheet" href="./settings.css?v=e10919d96a26">
-  <link rel="stylesheet" href="./base.css?v=8">
+  <link rel="stylesheet" href="./settings.css?v=25bd7358c83d">
+  <link rel="stylesheet" href="./base.css?v=b1ff48fce452">
   <script>
+    // Choose once per page so static templates and subsequent updates use the same language.
+    const languageKey = "extreme.remote.language";
+    const supported = value => value === "en" || value === "zh-Hant";
+
+    function preferredLanguage() {
+        const override = new URLSearchParams(globalThis.location?.search).get("lang");
+        if (supported(override)) return override;
+        try {
+            const saved = localStorage.getItem(languageKey);
+            if (supported(saved)) return saved;
+        } catch {}
+        return /^zh(?:-|$)/i.test(globalThis.navigator?.language || "zh") ? "zh-Hant" : "en";
+    }
+
+    const language = preferredLanguage();
+    const tr = (zh, en) => language === "en" ? en : zh;
+    if (globalThis.document) document.documentElement.lang = language;
+
+    function changeRemoteLanguage(value) {
+        if (!supported(value) || value === language) return;
+        const url = new URL(location.href);
+        try {
+            localStorage.setItem(languageKey, value);
+            url.searchParams.delete("lang");
+        } catch {
+            // A private browser may refuse storage. Keep the choice in this URL.
+            url.searchParams.set("lang", value);
+        }
+        location.replace(url);
+    }
+    document.title = tr(document.title, "Extreme · Music remote");
     // Without the program, or after it crashed, nothing on the page may look usable.
     function remoteFailed(kind) {
       if (remoteFailed.shown) return;
@@ -28,10 +59,10 @@
       const message = document.createElement("p");
       const reload = document.createElement("button");
       message.setAttribute("role","alert");
-      message.textContent = kind === "crash" ? "遙控器發生錯誤，請重新整理。不會影響 NUC 播放。" :
-        "無法載入遙控器。請確認連線後重新整理。";
+      message.textContent = kind === "crash" ? tr("遙控器發生錯誤，請重新整理。不會影響 NUC 播放。", "The remote stopped responding. Reload the page. Playback on the NUC is unaffected.") :
+        tr("無法載入遙控器。請確認連線後重新整理。", "Could not load the remote. Check your connection and reload.");
       reload.type = "button";
-      reload.textContent = "重新整理";
+      reload.textContent = tr("重新整理", "Reload");
       reload.onclick = async () => {
         reload.disabled = true;
         // A damaged copy of the program would fail again. Replace what the browser kept.
@@ -63,6 +94,18 @@
     <button type="button" class="srovaVolumeSafetyButton" disabled>請先閱讀警示（10 秒）</button>
   </dialog>
   <div id="remote" inert>正在載入播放器…</div>
+  <script>
+    if (language === "en") {
+      const dialog = document.getElementById("srovaVolumeSafetyModal");
+      dialog.querySelector("h2").textContent = "Check hardware volume before playback";
+      const [output, safety] = dialog.querySelectorAll("p");
+      output.textContent = "TIDAL Extreme takes exclusive control of the DAC at a fixed 100% digital volume. Volume controls on your phone, computer, browser or operating system may have no effect.";
+      safety.textContent = "Turn down the hardware volume on your DAC, amplifier or powered speakers first. If there is no hardware volume control before your headphones or speakers, do not play music. You risk hearing damage or speaker damage.";
+      dialog.querySelector("label").lastChild.textContent = " I understand that I must use hardware volume controls. Don’t remind me again.";
+      dialog.querySelector("button").textContent = "Read the warning first (10 s)";
+      document.getElementById("remote").textContent = "Loading player…";
+    }
+  </script>
   <script type="module" src="./pkg/remote-entry.js" onerror="remoteFailed('load')"></script>
 </body>
 </html>

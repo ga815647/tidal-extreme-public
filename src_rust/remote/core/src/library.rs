@@ -6,7 +6,9 @@
 use crate::catalog::{id_text, Image, Shelves};
 use crate::io::{AbortHandle, AbortSignal, Body, Host, Method, Request, RequestError};
 use crate::json::{safe_int, truthy};
+use crate::language::tr;
 use crate::nuc_cache::Shelf;
+use crate::tr_format;
 use futures::future::{ready, FutureExt, LocalBoxFuture, Shared};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -169,36 +171,53 @@ fn lists(body: &Value, key: &str) -> bool {
 /// What a reason means to the listener.
 pub fn explain(code: &str) -> String {
     match code {
-        "account_changed" => "帳號已變更，請重新開啟設定。",
-        "stale_revision" => "歌單已變更，請離開後再進入收藏。",
-        "busy" => "其他操作進行中，請稍後再試。",
-        "missing_mapping" => "無法確認歌單對應。",
-        "playlist_not_editable" => "無法確認歌單擁有權或版本。",
-        "library_choice_required" => "請先到設定核對收藏。",
-        "login_required" => "請先重新登入。",
-        "unauthorized" => "授權已失效，請使用原帳號重新登入。",
-        "market_changed" => "帳號地區已變更。",
-        "timeout" => "連線逾時",
-        "unavailable" => "TIDAL 已確認無法使用",
-        "missing_id" => "缺少 ID",
-        "invalid_id" => "ID 格式錯誤",
-        "already_present" => "歌單已經有這首歌曲。",
-        "storage_unavailable" => "本機儲存無法使用。",
-        "save_failed" => "尚未成功儲存到本機。",
-        "unresolved_playlist" => "歌單有未解決的位置，請先核對。",
-        "incomplete_page" => "TIDAL 回覆缺頁，未確認完整收藏。",
-        "incomplete" => "收藏資料不完整。",
-        "read_failed" => "無法讀取收藏。",
-        "revision_changed" => "讀取期間收藏已變更。",
-        "availability_unknown" => "未確認是否可用。",
-        "availability_changed" => "可用狀態已變更。",
-        "unsupported_metadata" => "歌單資料無法保存，請修正後再核對。",
-        "unsupported_operation" => "TIDAL 不支援這項變更。",
-        "unconfirmed" => "未確認變更結果。",
-        "request_failed" => "未確認請求結果。",
-        "invalid_request" => "請確認輸入內容。",
-        "rate_limited" => "TIDAL 限制請求次數，請稍後再試。",
-        "" => "未能確認結果。",
+        "account_changed" => tr("帳號已變更，請重新開啟設定。", "Account changed. Reopen Settings."),
+        "stale_revision" => {
+            tr("歌單已變更，請離開後再進入收藏。", "Playlist changed. Reopen your collection.")
+        }
+        "busy" => tr("其他操作進行中，請稍後再試。", "Another operation is in progress. Try again later."),
+        "missing_mapping" => tr("無法確認歌單對應。", "Could not match the playlist."),
+        "playlist_not_editable" => {
+            tr("無法確認歌單擁有權或版本。", "Could not verify playlist ownership or version.")
+        }
+        "library_choice_required" => tr("請先到設定核對收藏。", "Check your collection in Settings first."),
+        "login_required" => tr("請先重新登入。", "Sign in again first."),
+        "unauthorized" => tr(
+            "授權已失效，請使用原帳號重新登入。",
+            "Authorization expired. Sign back in with the original account.",
+        ),
+        "market_changed" => tr("帳號地區已變更。", "Account region changed."),
+        "timeout" => tr("連線逾時", "Connection timed out"),
+        "unavailable" => tr("TIDAL 已確認無法使用", "Unavailable on TIDAL"),
+        "missing_id" => tr("缺少 ID", "Missing ID"),
+        "invalid_id" => tr("ID 格式錯誤", "Invalid ID"),
+        "already_present" => tr("歌單已經有這首歌曲。", "Already in this playlist."),
+        "storage_unavailable" => tr("本機儲存無法使用。", "Local storage unavailable."),
+        "save_failed" => tr("尚未成功儲存到本機。", "Could not save locally."),
+        "unresolved_playlist" => {
+            tr("歌單有未解決的位置，請先核對。", "Check unresolved playlist positions first.")
+        }
+        "incomplete_page" => tr(
+            "TIDAL 回覆缺頁，未確認完整收藏。",
+            "TIDAL returned incomplete results. Collection unverified.",
+        ),
+        "incomplete" => tr("收藏資料不完整。", "Incomplete collection data."),
+        "read_failed" => tr("無法讀取收藏。", "Could not read collection."),
+        "revision_changed" => tr("讀取期間收藏已變更。", "Collection changed while loading."),
+        "availability_unknown" => tr("未確認是否可用。", "Availability unknown."),
+        "availability_changed" => tr("可用狀態已變更。", "Availability changed."),
+        "unsupported_metadata" => tr(
+            "歌單資料無法保存，請修正後再核對。",
+            "Could not save playlist data. Correct it and check again.",
+        ),
+        "unsupported_operation" => tr("TIDAL 不支援這項變更。", "TIDAL does not support this change."),
+        "unconfirmed" => tr("未確認變更結果。", "Change unconfirmed."),
+        "request_failed" => tr("未確認請求結果。", "Request unconfirmed."),
+        "invalid_request" => tr("請確認輸入內容。", "Check your input."),
+        "rate_limited" => {
+            tr("TIDAL 限制請求次數，請稍後再試。", "TIDAL rate limit reached. Try again later.")
+        }
+        "" => tr("未能確認結果。", "Result unconfirmed."),
         other => other,
     }
     .into()
@@ -207,17 +226,17 @@ pub fn explain(code: &str) -> String {
 /// One problem row, naming only what the host sent.
 pub fn issue_text(issue: &Value, explain: &dyn Fn(&str) -> String) -> String {
     let kind = match issue["kind"].as_str() {
-        Some("track") => "歌曲",
-        Some("album") => "專輯",
-        Some("artist") => "歌手",
-        Some("playlist") => "歌單",
+        Some("track") => tr("歌曲", "Tracks"),
+        Some("album") => tr("專輯", "Albums"),
+        Some("artist") => tr("歌手", "Artists"),
+        Some("playlist") => tr("歌單", "Playlists"),
         _ => "",
     };
     let position = safe_int(&issue["position"]).filter(|&n| n > 0);
     let id = Some(id_text(&issue["id"])).filter(|id| !id.is_empty());
     let parts = [
         issue["playlist_key"].as_str().unwrap_or_default().to_owned(),
-        position.map(|n| format!("第 {n} 首")).unwrap_or_default(),
+        position.map(|n| tr_format!("第 {n} 首", "Track {n}")).unwrap_or_default(),
         kind.to_owned(),
         id.map(|id| format!("#{id}")).unwrap_or_default(),
         explain(issue["reason"].as_str().unwrap_or_default()),

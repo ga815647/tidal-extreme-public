@@ -10,6 +10,7 @@ pub mod feed;
 pub mod format;
 pub mod io;
 pub mod json;
+pub mod language;
 pub mod launcher;
 pub mod library;
 pub mod listen;

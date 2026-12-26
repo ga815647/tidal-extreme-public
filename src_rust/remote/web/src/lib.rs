@@ -36,6 +36,8 @@ fn open() {
 
 #[wasm_bindgen(start)]
 pub fn start() {
+    let lang = leptos::prelude::document().document_element().and_then(|el| el.get_attribute("lang"));
+    remote_core::language::set_english(lang.as_deref() == Some("en"));
     dom::stop_after_panic(host::cut_off);
     open();
     let window = leptos::prelude::window();

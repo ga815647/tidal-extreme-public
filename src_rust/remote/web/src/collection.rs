@@ -6,6 +6,7 @@ use crate::dom::{find, focus, local_storage, save_local, try_find};
 use crate::fold::fold;
 use leptos::prelude::*;
 use remote_core::catalog::{collection_matches, Page, Route, Shelves};
+use remote_core::language::tr;
 use remote_core::nuc_cache::Shelf;
 use serde_json::Value;
 use std::cell::RefCell;
@@ -15,10 +16,10 @@ use web_sys::{HtmlElement, HtmlInputElement};
 
 fn name(shelf: Shelf) -> &'static str {
     match shelf {
-        Shelf::Songs => "歌曲",
-        Shelf::Albums => "專輯",
-        Shelf::Artists => "歌手",
-        Shelf::Playlists => "歌單",
+        Shelf::Songs => tr("歌曲", "Tracks"),
+        Shelf::Albums => tr("專輯", "Albums"),
+        Shelf::Artists => tr("歌手", "Artists"),
+        Shelf::Playlists => tr("歌單", "Playlists"),
     }
 }
 
@@ -26,16 +27,34 @@ fn place(shelf: Shelf) -> usize {
     Shelf::ALL.iter().position(|s| *s == shelf).unwrap_or(0)
 }
 
-const SEARCH: &str = "搜尋我的收藏";
+fn search_label() -> &'static str {
+    tr("搜尋我的收藏", "Search my collection")
+}
 
-fn sort_options(shelf: Shelf) -> &'static [(&'static str, &'static str)] {
+fn sort_options(shelf: Shelf) -> Vec<(&'static str, &'static str)> {
     match shelf {
-        Shelf::Songs => &[("added", "加入日期"), ("title", "歌名"), ("album", "專輯"), ("artist", "歌手")],
+        Shelf::Songs => vec![
+            ("added", tr("加入日期", "Date added")),
+            ("title", tr("歌名", "Track title")),
+            ("album", tr("專輯", "Albums")),
+            ("artist", tr("歌手", "Artists")),
+        ],
         Shelf::Albums => {
-            &[("added", "加入日期"), ("title", "專輯名稱"), ("artist", "歌手"), ("release", "發行日期")]
+            vec![
+                ("added", tr("加入日期", "Date added")),
+                ("title", tr("專輯名稱", "Album title")),
+                ("artist", tr("歌手", "Artists")),
+                ("release", tr("發行日期", "Release date")),
+            ]
         }
-        Shelf::Artists => &[("added", "加入日期"), ("title", "歌手名稱")],
-        Shelf::Playlists => &[("added", "加入日期"), ("modified", "修改日期"), ("title", "歌單名稱")],
+        Shelf::Artists => {
+            vec![("added", tr("加入日期", "Date added")), ("title", tr("歌手名稱", "Artist name"))]
+        }
+        Shelf::Playlists => vec![
+            ("added", tr("加入日期", "Date added")),
+            ("modified", tr("修改日期", "Date modified")),
+            ("title", tr("歌單名稱", "Playlist name")),
+        ],
     }
 }
 
@@ -64,7 +83,7 @@ fn sort_rows(rows: &mut [Value], shelf: Shelf, key: &str) {
         let options = js_sys::Object::new();
         let _ = js_sys::Reflect::set(&options, &"numeric".into(), &true.into());
         let _ = js_sys::Reflect::set(&options, &"sensitivity".into(), &"base".into());
-        let locales = js_sys::Array::of1(&"zh-Hant".into());
+        let locales = js_sys::Array::of1(&tr("zh-Hant", "en").into());
         let compare = js_sys::Intl::Collator::new(&locales, &options).compare();
         let name = |row: &Value| {
             row[key]
@@ -133,14 +152,14 @@ impl Browse {
             })
         };
         view! {
-            <button type="button" class="b-sort" aria-haspopup="dialog" aria-label="排序" on:click=open></button>
-            <dialog class="b-sort-dialog" aria-label="排序" node_ref=dialog
+            <button type="button" class="b-sort" aria-haspopup="dialog" aria-label={tr("排序", "Sort")} on:click=open></button>
+            <dialog class="b-sort-dialog" aria-label={tr("排序", "Sort")} node_ref=dialog
                 on:close=move |_| selection.set(None)
                 on:keydown=move |event: web_sys::KeyboardEvent| { if event.key()=="Escape" { event.stop_propagation(); } }>
-                <h2>"排序方式"</h2>{options}
+                <h2>{tr("排序方式", "Sort by")}</h2>{options}
                 <button type="button" class="b-cancel" on:click=move |_| {
                     if let Some(modal) = dialog.get_untracked() { modal.close(); }
-                }>"取消"</button>
+                }>{tr("取消", "Cancel")}</button>
             </dialog>
         }
     }
@@ -162,7 +181,7 @@ impl Browse {
             return view! {
                 {heading}
                 {self.sort_control()}
-                <button type="button" class="b-find" aria-label=SEARCH on:click=open>
+                <button type="button" class="b-find" aria-label=search_label() on:click=open>
                     <span class="b-lens" aria-hidden="true"></span></button>
             }
             .into_any();
@@ -177,16 +196,16 @@ impl Browse {
         view! {
             <div class="b-search">
                 <span class="b-lens" aria-hidden="true"></span>
-                <input type="search" autocomplete="off" spellcheck="false" placeholder=SEARCH aria-label=SEARCH
+                <input type="search" autocomplete="off" spellcheck="false" placeholder=search_label() aria-label=search_label()
                     value=text on:focus=move |_| drop(entry.focus_key.take())
                     on:compositionstart=move |_| start() on:compositionend=move |_| end()
                     on:input=move |event| {
                         let composing = event.dyn_ref::<web_sys::InputEvent>().is_some_and(|e| e.is_composing());
                         if !composing { change() }
                     }/>
-                <button type="button" aria-label="清空搜尋" on:click=move |_| clear()></button>
+                <button type="button" aria-label={tr("清空搜尋", "Clear search")} on:click=move |_| clear()></button>
             </div>
-            <button type="button" class="b-cancel" aria-label="關閉收藏搜尋" on:click=move |_| page.app.back()>"取消"</button>
+            <button type="button" class="b-cancel" aria-label={tr("關閉收藏搜尋", "Close collection search")} on:click=move |_| page.app.back()>{tr("取消", "Cancel")}</button>
         }
         .into_any()
     }
@@ -281,7 +300,7 @@ impl Browse {
         };
         let tabs = shelves.iter().map(|shelf| tab(*shelf)).collect_view();
         let style = move || format!("--shelf:{}", at(chosen.get()));
-        view! { <div class="b-filters b-shelves" role="group" aria-label="收藏類別" style=style>{tabs}</div> }
+        view! { <div class="b-filters b-shelves" role="group" aria-label={tr("收藏類別", "Collection categories")} style=style>{tabs}</div> }
     }
 
     pub fn shelf_rows(self: &Rc<Self>, data: Rc<Page>, shelf: Shelf) -> AnyView {
@@ -304,13 +323,17 @@ impl Browse {
         });
         self.matches.set(counts.unwrap_or_default());
         let unit = match shelf {
-            Shelf::Songs => "首",
-            Shelf::Albums => "張",
-            Shelf::Artists => "位",
-            Shelf::Playlists => "份",
+            Shelf::Songs => tr("首", "tracks"),
+            Shelf::Albums => tr("張", "albums"),
+            Shelf::Artists => tr("位", "artists"),
+            Shelf::Playlists => tr("份", "playlists"),
         };
         let total = data.items.len();
-        self.count.set(if incomplete { "數量未確認".to_owned() } else { format!("{total} {unit}") });
+        self.count.set(if incomplete {
+            tr("數量未確認", "Count unknown").to_owned()
+        } else {
+            format!("{total} {unit}")
+        });
         let searched = found.is_some();
         let mut rows = found.map_or_else(|| data.items.clone(), |found| found.rows);
         if single || data.library.as_ref().is_some_and(|image| image.body["mode"] == "sync") {
@@ -318,9 +341,12 @@ impl Browse {
         }
         if rows.is_empty() && (incomplete || searched) {
             self.say(if incomplete {
-                "尚未取得完整收藏，請下次進入時核對。"
+                tr(
+                    "尚未取得完整收藏，請下次進入時核對。",
+                    "Collection incomplete. Check again next time you open it.",
+                )
             } else {
-                "這個分類沒有符合的收藏。"
+                tr("這個分類沒有符合的收藏。", "No matches in this category.")
             });
             return ().into_any();
         }
@@ -332,9 +358,9 @@ impl Browse {
         };
         if rows.is_empty() {
             self.say(match shelf {
-                Shelf::Albums => "還沒有收藏專輯。",
-                Shelf::Artists => "還沒有收藏歌手。",
-                _ => "還沒有歌單。",
+                Shelf::Albums => tr("還沒有收藏專輯。", "No favorite albums yet."),
+                Shelf::Artists => tr("還沒有收藏歌手。", "No favorite artists yet."),
+                _ => tr("還沒有歌單。", "No playlists yet."),
             });
         }
         rows.iter().map(|item| self.link(item, kind, None)).collect_view().into_any()

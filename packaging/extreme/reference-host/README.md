@@ -1,6 +1,6 @@
 # Extreme public 的 Debian 13 主機套件
 
-從公開 Git 重建 0.8.0時，依根目錄 `REBUILD.md` 操作，程式會自動準備輸入、組裝及驗證套件。若已有同批四份 public 檔案，亦可在可信的離線工作目錄執行下列步驟。先從獨立來源取得 public 四件的 SHA256SUMS 整檔摘要，再將同版 kernel image、headers 與兩個已簽署模組放在獨立目錄。精確檔名與 SHA-256 固定於 build.py 的 PINS。套件不含簽署私鑰。已有完整套件時可直接從下方驗包開始。請勿散布安裝後產生的主機設定、登入資料或音樂快取。
+從公開 Git 重建 0.8.1 時，依根目錄 `REBUILD.md` 操作，程式會自動準備輸入、組裝及驗證套件。若已有同批四份 public 檔案，亦可在可信的離線工作目錄執行下列步驟。先從獨立來源取得 public 四件的 SHA256SUMS 整檔摘要，再將同版 kernel image、headers 與兩個已簽署模組放在獨立目錄。精確檔名與 SHA-256 固定於 build.py 的 PINS。套件不含簽署私鑰。已有完整套件時可直接從下方驗包開始。請勿散布安裝後產生的主機設定、登入資料或音樂快取。
 
 ```sh
 H=packaging/extreme/reference-host
@@ -30,7 +30,7 @@ python3 -IB "$H/build.py" --verify "$KIT_PIN"
 
 ## 只讀檢查到建立候選檔案
 
-在目標 Debian 先確認必要系統套件。除 public 的 apt 清單和 binutils 外，需要 `busybox initramfs-tools kmod openssh-server sudo`、原 GRUB 工具、可校時的系統及實機網卡所需韌體。先確認 `apt-get -s install` 的方案，在已授權範圍內從受信任套件庫安裝。確認 `gst-inspect-1.0 faad` 和 `gst-inspect-1.0 qtdemux` 都成功。離線套件不含 Debian 套件庫及 Python wheels。由已驗證的 Debian 13 amd64、Python 3.13 建置環境依同批 `packaging/python-bundle-requirements.lock` 製作鎖檔列出的全部 wheel（0.8.0 為 13 個，Beta 1 為 17 個），用乾淨目錄保存。建置端執行下列指令，另行可信傳遞輸出的摘要 `WHEEL_PIN`。
+在目標 Debian 先確認必要系統套件。除 public 的 apt 清單和 binutils 外，需要 `busybox initramfs-tools kmod openssh-server sudo`、原 GRUB 工具、可校時的系統及實機網卡所需韌體。先確認 `apt-get -s install` 的方案，在已授權範圍內從受信任套件庫安裝。確認 `gst-inspect-1.0 faad` 和 `gst-inspect-1.0 qtdemux` 都成功。離線套件不含 Debian 套件庫及 Python wheels。由已驗證的 Debian 13 amd64、Python 3.13 建置環境依同批 `packaging/python-bundle-requirements.lock` 製作鎖檔列出的全部 wheel（0.8.1 為 13 個，Beta 1 為 17 個），用乾淨目錄保存。建置端執行下列指令，另行可信傳遞輸出的摘要 `WHEEL_PIN`。
 
 ```sh
 set -eu

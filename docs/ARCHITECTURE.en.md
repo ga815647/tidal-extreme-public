@@ -52,4 +52,4 @@ The driver checks a 16 ms deadline for OUT progress and valid feedback. This is 
 | Who handles a completed packet? | [hs_event and hs_publish](../drivers/l3/drivers/usb/host/hs_hcd.h) |
 | How are frame counts and feedback validated? | [hs_length, hs_account and hs_receive_matched](../drivers/l3/drivers/usb/host/hs_flow.h) |
 
-These links follow the current Git tree. For the exact 0.8.0 player and driver sources, use the [verified installation archive](../INSTALL.md#verify-and-extract).
+These links follow the current Git tree. For the exact 0.8.1 player and driver sources, use the [verified installation archive](../INSTALL.md#verify-and-extract).

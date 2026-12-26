@@ -11,8 +11,10 @@ use remote_core::contract::{IntentError, Pending, PendingTarget, Phase, Repeat, 
 use remote_core::favorites::Heart;
 use remote_core::format::{clock, selection_notice};
 use remote_core::io::{Host, Timer};
+use remote_core::language::tr;
 use remote_core::listen::Subscription;
 use remote_core::playback::Mode;
+use remote_core::tr_format;
 use remote_core::transport::Action;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -54,14 +56,14 @@ impl Control {
 
     fn label(self) -> &'static str {
         match self {
-            Queue => "接下來",
-            Shuffle => "隨機播放",
-            Self::Repeat => "重複播放",
-            Prev => "上一首",
-            Next => "下一首",
-            Pause => "暫停",
-            Resume => "繼續播放",
-            Now => "回到現播",
+            Queue => tr("接下來", "Up next"),
+            Shuffle => tr("隨機播放", "Shuffle"),
+            Self::Repeat => tr("重複播放", "Repeat"),
+            Prev => tr("上一首", "Previous"),
+            Next => tr("下一首", "Next"),
+            Pause => tr("暫停", "Pause"),
+            Resume => tr("繼續播放", "Resume"),
+            Now => tr("回到現播", "Back to now playing"),
         }
     }
 
@@ -89,13 +91,13 @@ impl Control {
 fn pending_status(s: &Snapshot, pending: &Pending) -> String {
     let key = pending.activity.as_deref().or(pending.stage.as_deref()).unwrap_or_default();
     let mut label = match key {
-        "resolve" => "取得音源中",
-        "download" | "downloading" => "下載中",
-        "read" => "讀取中",
-        "decode" | "decoding" => "解碼中",
-        "waiting_for_stop" => "等待切換",
-        "loading" => "載入中",
-        _ => "準備中",
+        "resolve" => tr("取得音源中", "Fetching source"),
+        "download" | "downloading" => tr("下載中", "Downloading"),
+        "read" => tr("讀取中", "Reading"),
+        "decode" | "decoding" => tr("解碼中", "Decoding"),
+        "waiting_for_stop" => tr("等待切換", "Waiting to switch"),
+        "loading" => tr("載入中", "Loading"),
+        _ => tr("準備中", "Preparing"),
     }
     .to_owned();
     if let (Some(percent), "download" | "downloading") = (pending.percent, key) {
@@ -114,12 +116,12 @@ fn pending_status(s: &Snapshot, pending: &Pending) -> String {
 
 fn phase_label(phase: Phase) -> &'static str {
     match phase {
-        Phase::Playing => "現正播放",
-        Phase::Paused => "已暫停",
-        Phase::Preparing => "正在準備",
-        Phase::Idle => "尚未播放",
-        Phase::Error => "播放失敗",
-        Phase::Confirming => "等待確認播放狀態",
+        Phase::Playing => tr("現正播放", "Now playing"),
+        Phase::Paused => tr("已暫停", "Paused"),
+        Phase::Preparing => tr("正在準備", "Preparing"),
+        Phase::Idle => tr("尚未播放", "Idle"),
+        Phase::Error => tr("播放失敗", "Playback failed"),
+        Phase::Confirming => tr("等待確認播放狀態", "Checking playback status"),
     }
 }
 
@@ -212,7 +214,7 @@ impl Face {
         let detailed = !details.is_empty();
         let status = match detailed {
             true => details.join(" · "),
-            false if s.live => "直播".into(),
+            false if s.live => tr("直播", "Live").into(),
             false => phase_label(s.phase).to_owned(),
         };
         let artist = name(|t| &t.artist);
@@ -221,7 +223,8 @@ impl Face {
         let line = line.into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let own = s.pending.as_ref().filter(|p| s.track_id.as_ref() == Some(&p.track_id));
         let title = name(|t| &t.title).or_else(|| own.and_then(|p| p.title.clone()));
-        let missing = if s.pending.is_some() { "…" } else { "未提供曲名" };
+        let missing =
+            if s.pending.is_some() { "…" } else { tr("未提供曲名", "Track title unavailable") };
         let quality = s.source_quality.as_ref().map(|q| {
             let parts = [
                 q.bit_depth.map(|depth| format!("{depth} bit")),
@@ -249,7 +252,10 @@ impl Face {
             cover_open: tidal && track.is_some_and(|t| t.album_id.is_some()),
             artist,
             album: name(|t| &t.album),
-            codec: s.source_quality.as_ref().map_or_else(|| "音源規格未知".into(), |q| q.codec.clone()),
+            codec: s
+                .source_quality
+                .as_ref()
+                .map_or_else(|| tr("音源規格未知", "Unknown source format").into(), |q| q.codec.clone()),
             quality: quality.unwrap_or_default(),
             live: s.live,
             pause: toggle(s) == Pause,
@@ -335,8 +341,8 @@ fn control(which: Control, face: RwSignal<Face>, switching: RwSignal<Option<&'st
         _ => None,
     };
     let label = move || match (which, face.with(|f| f.repeat)) {
-        (Control::Repeat, Some("one")) => "單曲重複",
-        (Control::Repeat, Some("all")) => "全部重複",
+        (Control::Repeat, Some("one")) => tr("單曲重複", "Repeat one"),
+        (Control::Repeat, Some("all")) => tr("全部重複", "Repeat all"),
         _ => shown().label(),
     };
     let name = which.name();
@@ -369,21 +375,21 @@ fn markup(
     view! {
         <div class="np">
             <div class="np-ambient" aria-hidden="true"></div>
-            <section class="np-full" aria-label="現播">
+            <section class="np-full" aria-label={tr("現播", "Now playing")}>
                 <div class="np-heading">
                     <div class="np-status" role="status" data-playing=move || face.with(|f| f.playing).to_string()>
                         {move || face.with(|f| f.status.clone())}</div>
                     <button type="button" class="np-lyrics-toggle" aria-expanded="false" aria-controls="np-lyrics" hidden>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h11M4 15h16M4 20h8"/></svg>
-                        <span>"歌詞"</span>
+                        <span>{tr("歌詞", "Lyrics")}</span>
                     </button>
-                    <button type="button" class="np-expand" aria-label="放大歌詞" aria-haspopup="dialog" hidden>
+                    <button type="button" class="np-expand" aria-label={tr("放大歌詞", "Expand lyrics")} aria-haspopup="dialog" hidden>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>
                     </button>
                 </div>
-                <button type="button" class="np-cover" aria-label="開啟專輯" disabled=move || face.with(|f| !f.cover_open)>
-                    <span>"無封面"</span></button>
-                <section id="np-lyrics" class="np-lyrics" aria-label="歌詞" tabindex="0" hidden></section>
+                <button type="button" class="np-cover" aria-label={tr("開啟專輯", "Open album")} disabled=move || face.with(|f| !f.cover_open)>
+                    <span>{tr("無封面", "No artwork")}</span></button>
+                <section id="np-lyrics" class="np-lyrics" aria-label={tr("歌詞", "Lyrics")} tabindex="0" hidden></section>
                 <div class="np-line"><h1>{move || face.with(|f| f.title.clone())}</h1>
                     {heart.view(false)}{control(Queue, face, switching)}</div>
                 <div class="np-by">
@@ -395,7 +401,7 @@ fn markup(
                 <button type="button" class="np-format" disabled=move || face.with(|f| f.live)>
                     <strong>{move || face.with(|f| f.codec.clone())}</strong>
                     <span>{move || face.with(|f| f.quality.clone())}</span></button>
-                <div class="np-seek" role="slider" tabindex="0" aria-label="播放位置" aria-valuemin="0"
+                <div class="np-seek" role="slider" tabindex="0" aria-label={tr("播放位置", "Playback position")} aria-valuemin="0"
                     aria-disabled=move || face.with(|f| !f.seekable).to_string()
                     aria-valuetext=elapsed aria-valuenow=move || position.get().map(|p| p.floor().to_string())
                     aria-valuemax=move || duration.get().map(|d| d.to_string()) style=part>
@@ -406,7 +412,7 @@ fn markup(
                     <time>{move || clock(duration.get())}</time></div>
                 <div class="np-deck">{DECK.map(|c| control(c, face, switching)).collect_view()}</div>
             </section>
-            <section class="np-mini" aria-label="小播放器">
+            <section class="np-mini" aria-label={tr("小播放器", "Mini player")}>
                 <button type="button" class="np-summary" data-control="now" aria-label=Now.label()
                     aria-describedby="np-summary-text">
                     <span class="np-thumb" aria-hidden="true">"♪"</span>
@@ -416,17 +422,17 @@ fn markup(
             </section>
             <dialog class="np-lyrics-modal" aria-labelledby="np-lyrics-label">
                 <div class="np-lyrics-head">
-                    <div><strong id="np-lyrics-label">"歌詞"</strong><small></small></div>
-                    <button type="button" class="np-collapse" aria-label="縮小歌詞" autofocus>"×"</button>
+                    <div><strong id="np-lyrics-label">{tr("歌詞", "Lyrics")}</strong><small></small></div>
+                    <button type="button" class="np-collapse" aria-label={tr("縮小歌詞", "Collapse lyrics")} autofocus>"×"</button>
                 </div>
-                <button type="button" class="np-follow" hidden>"回到目前歌詞"</button>
-                <div class="np-timing" role="group" aria-label="歌詞時間" hidden>
-                    <button type="button" class="np-later" aria-label="歌詞延後 0.1 秒">"延後"</button>
+                <button type="button" class="np-follow" hidden>{tr("回到目前歌詞", "Jump to current line")}</button>
+                <div class="np-timing" role="group" aria-label={tr("歌詞時間", "Lyrics timing")} hidden>
+                    <button type="button" class="np-later" aria-label={tr("歌詞延後 0.1 秒", "Delay lyrics by 0.1 seconds")}>{tr("延後", "Later")}</button>
                     <output aria-live="polite"></output>
-                    <button type="button" class="np-earlier" aria-label="歌詞提前 0.1 秒">"提前"</button>
+                    <button type="button" class="np-earlier" aria-label={tr("歌詞提前 0.1 秒", "Advance lyrics by 0.1 seconds")}>{tr("提前", "Earlier")}</button>
                 </div>
             </dialog>
-            <div class="np-unsupported" hidden=move || face.with(|f| !f.unsupported)>"部分播放操作暫不支援。"</div>
+            <div class="np-unsupported" hidden=move || face.with(|f| !f.unsupported)>{tr("部分播放操作暫不支援。", "Some playback controls are unavailable.")}</div>
         </div>
     }
 }
@@ -681,13 +687,19 @@ impl Player {
             let done = match control {
                 Some(Shuffle) => playback.toggle_mode(Mode::Shuffle).await.map(|_| {
                     let on = playback.get().shuffle;
-                    on.map(|on| if on { "已開啟隨機播放" } else { "已關閉隨機播放" })
+                    on.map(|on| {
+                        if on {
+                            tr("已開啟隨機播放", "Shuffle on")
+                        } else {
+                            tr("已關閉隨機播放", "Shuffle off")
+                        }
+                    })
                 }),
                 Some(Control::Repeat) => playback.toggle_mode(Mode::Repeat).await.map(|_| {
                     playback.get().repeat.map(|repeat| match repeat {
-                        Repeat::Off => "已關閉重複播放",
-                        Repeat::All => "全部重複",
-                        Repeat::One => "單曲重複",
+                        Repeat::Off => tr("已關閉重複播放", "Repeat off"),
+                        Repeat::All => tr("全部重複", "Repeat all"),
+                        Repeat::One => tr("單曲重複", "Repeat one"),
                     })
                 }),
                 Some(command) => {
@@ -705,10 +717,12 @@ impl Player {
                 match done {
                     Ok(Some(message)) => this.say(message),
                     Ok(None) => {}
-                    Err(IntentError::Conflict) => this.say("播放已變更，請重新操作"),
+                    Err(IntentError::Conflict) => {
+                        this.say(tr("播放已變更，請重新操作", "Playback changed. Try again."))
+                    }
                     Err(_) => {
-                        let what = control.map_or("跳轉", Control::label);
-                        this.say(&format!("尚未確認{what}結果"));
+                        let what = control.map_or(tr("跳轉", "Seek"), Control::label);
+                        this.say(&tr_format!("尚未確認{what}結果", "Could not confirm the result of {what}"));
                     }
                 }
                 this.switching.set(None);

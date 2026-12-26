@@ -4,6 +4,8 @@ use crate::dom::{find, listen, local_storage, save_local, try_find, Listener};
 use crate::host::BrowserHost;
 use leptos::prelude::*;
 use remote_core::io::{Host, Timer};
+use remote_core::language::tr;
+use remote_core::tr_format;
 use std::cell::RefCell;
 use std::rc::Rc;
 use web_sys::{HtmlButtonElement, HtmlDialogElement, HtmlElement, HtmlInputElement};
@@ -45,9 +47,12 @@ pub fn show(host: &Rc<BrowserHost>, root: &HtmlElement) -> Option<Warning> {
             let left = ((until - host.now()) / 1000.0).ceil();
             button.set_disabled(left > 0.0);
             if left > 0.0 {
-                button.set_text_content(Some(&format!("請先閱讀警示（{left} 秒）")));
+                button.set_text_content(Some(&tr_format!(
+                    "請先閱讀警示（{left} 秒）",
+                    "Read the warning first ({left} s)"
+                )));
             } else {
-                button.set_text_content(Some("我了解"));
+                button.set_text_content(Some(tr("我了解", "I understand")));
                 if let Some(timer) = timer.upgrade() {
                     drop(timer.take());
                 }

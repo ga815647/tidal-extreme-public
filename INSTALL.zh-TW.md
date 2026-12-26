@@ -1,10 +1,10 @@
-# Extreme 0.8.0 安裝指南
+# Extreme 0.8.1 安裝指南
 
 [English](INSTALL.md) · [繁體中文首頁](README.zh-TW.md)
 
 這是給 **Debian 13 amd64 專用機**的試裝版。要先安裝 Debian，Extreme 才能在本機建立 RAM 開機環境。沒有可直接燒錄的 Extreme 映像。先保留原 Debian 當預設開機項目。
 
-本頁只適用於發行版 `v0.8.0`。安裝時一律用驗包後取得的 0.8.0 腳本、文件和鎖檔（13 個 wheel）。請勿混用 Beta 1 的檔案。單次試開後可按[試播與停止](README.zh-TW.md#試播與停止)核對結果。
+本頁只適用於發行版 `v0.8.1`。安裝時一律用驗包後取得的 0.8.1 腳本、文件和鎖檔（13 個 wheel）。請勿混用 Beta 1 的檔案。單次試開後可按[試播與停止](README.zh-TW.md#試播與停止)核對結果。
 
 ## 先確認手邊的設備
 
@@ -25,18 +25,18 @@
 
 ## 下載和驗包
 
-在 [0.8.0](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.8.0) 的 Assets 下載下列 tar。GitHub 自動產生的 Source code 壓縮檔對應當時的標籤，不含安裝套件。播放器、播放器來源與 L3 來源都在安裝 tar 內，核心來源另附。
+在 [0.8.1](https://github.com/ga815647/tidal-extreme-public/releases/tag/v0.8.1) 的 Assets 下載下列 tar。GitHub 自動產生的 Source code 壓縮檔對應當時的標籤，不含安裝套件。播放器、播放器來源與 L3 來源都在安裝 tar 內，核心來源另附。
 
 在有 Python 3.13 的 Debian 13 以一般帳號執行，當前目錄需有下載檔。以下只核對檔案及解開內容。
 
-先將 0.8.0 發行說明的三行摘要設定（`TAR_PIN`、`KIT_PIN`、`PIN`）貼進同一個 shell。不要用下載檔自算的值取代發行摘要。
+先將 0.8.1 發行說明的三行摘要設定（`TAR_PIN`、`KIT_PIN`、`PIN`）貼進同一個 shell。不要用下載檔自算的值取代發行摘要。
 
 ```sh
 set -eu
 test "${#TAR_PIN}" -eq 64
 test "${#KIT_PIN}" -eq 64
 test "${#PIN}" -eq 64
-FILE=extreme-0.8.0-debian13-amd64.tar
+FILE=extreme-0.8.1-debian13-amd64.tar
 printf '%s  %s\n' "$TAR_PIN" "$FILE" | sha256sum -c -
 WORK=$(mktemp -d)
 tar -xf "$FILE" -C "$WORK"
@@ -53,7 +53,7 @@ python3 -IB .agents/skills/tidal-extreme-tuning/scripts/debian13.py "$P" --sha25
 SRC="$S/source"
 REV=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["player_revision"])' "$P/RELEASE.json")
 APP="$S/nuc-candidate-$(printf %.7s "$REV")"
-test "$REV" = 0cb4e482a47c891453dbf1ccd0c10aec57397db5
+test "$REV" = 9a1676ea9280a919b460a3cb779347d58ba21ed6
 test "$(cat "$APP/REVISION")" = "$REV"
 (cd "$APP" && sha256sum --strict --quiet -c SHA256SUMS)
 (cd "$SRC" && sha256sum --strict --quiet -c SHA256SUMS)

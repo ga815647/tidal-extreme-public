@@ -11,8 +11,10 @@ use remote_core::catalog::{id_text, numeric_id, Page, Route, Shelves};
 use remote_core::contract::{IntentError, Repeat};
 use remote_core::favorites::Heart;
 use remote_core::json::truthy;
+use remote_core::language::tr;
 use remote_core::library::explain;
 use remote_core::queue::{Context, ContextKind, Edit, Intent};
+use remote_core::tr_format;
 use serde_json::{json, Value};
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -80,11 +82,11 @@ impl Browse {
                 let index = track["originalIndex"].as_u64().unwrap_or(0) as usize;
                 let context = match self.context() {
                     Some((kind, id)) => Context { kind, id, title: title() },
-                    None => {
-                        Context {
-                            kind: ContextKind::MySongs, id: "mysongs".into(), title: "收藏歌曲".into()
-                        }
-                    }
+                    None => Context {
+                        kind: ContextKind::MySongs,
+                        id: "mysongs".into(),
+                        title: tr("收藏歌曲", "Favorite tracks").into(),
+                    },
                 };
                 Intent::Collection { tracks: (*list).clone(), index, context }
             }
@@ -106,9 +108,14 @@ impl Browse {
             if let Err(error) = result {
                 if page.current() && !signal.aborted() {
                     page.say(match error {
-                        IntentError::Conflict => "佇列已變更，請重新選擇。",
-                        IntentError::InvalidQueue => "曲目資料有誤，未變更播放佇列。",
-                        _ => "播放結果尚未確認，請查看現播。",
+                        IntentError::Conflict => {
+                            tr("佇列已變更，請重新選擇。", "The queue changed. Select again.")
+                        }
+                        IntentError::InvalidQueue => tr(
+                            "曲目資料有誤，未變更播放佇列。",
+                            "Invalid track data. Playback queue unchanged.",
+                        ),
+                        _ => tr("播放結果尚未確認，請查看現播。", "Check Now playing to confirm playback."),
                     });
                 }
             }
@@ -121,8 +128,8 @@ impl Browse {
         let page = self.clone();
         let play = move |_| page.play(start.clone(), Some(list.clone()), busy);
         view! {
-            <button type="button" class="b-play" aria-label="播放全部"
-                aria-busy=move || busy.get().map(|b| b.to_string()) on:click=play>"播放全部"</button>
+            <button type="button" class="b-play" aria-label={tr("播放全部", "Play all")}
+                aria-busy=move || busy.get().map(|b| b.to_string()) on:click=play>{tr("播放全部", "Play all")}</button>
         }
         .into_any()
     }
@@ -137,7 +144,11 @@ impl Browse {
         let (signal, chosen, disabled) = (self.signal(), Rc::new(Cell::new(false)), RwSignal::new(false));
         let scope = self.entry.search.borrow().as_ref().map(|search| search.scope.clone());
         let option = |next: bool| {
-            let first = if next { "下一首播放" } else { "加到佇列末尾" };
+            let first = if next {
+                tr("下一首播放", "Play next")
+            } else {
+                tr("加到佇列末尾", "Add to end of queue")
+            };
             let (text, busy) = (RwSignal::new(first.to_owned()), RwSignal::new(None::<bool>));
             let (page, tracks, at, opener) = (self.clone(), tracks.clone(), at.clone(), opener.clone());
             let (signal, chosen, scope) = (signal.clone(), chosen.clone(), scope.clone());
@@ -164,16 +175,24 @@ impl Browse {
                 leptos::task::spawn_local(async move {
                     let result = page.app.play(&page.entry, intent, active.clone()).await;
                     let said = match result {
-                        Ok(()) if !next => "已加到佇列末尾",
+                        Ok(()) if !next => tr("已加到佇列末尾", "Added to end of queue"),
                         Ok(()) if page.app.playback.get().repeat == Some(Repeat::One) => {
-                            "已排到下一首\n單曲循環中"
+                            tr("已排到下一首\n單曲循環中", "Queued next\nRepeat one is on")
                         }
-                        Ok(()) => "已排到下一首",
-                        Err(IntentError::EmptyQueue) => "請先選一首歌播放。",
-                        Err(IntentError::PendingQueue) => "換曲中，請稍後重新選擇。",
-                        Err(IntentError::Conflict) => "佇列已變更，請重新選擇。",
-                        Err(IntentError::InvalidQueue) => "曲目資料有誤，未變更佇列。",
-                        Err(IntentError::Unconfirmed) => "結果尚未確認，請查看「接下來」。",
+                        Ok(()) => tr("已排到下一首", "Playing next"),
+                        Err(IntentError::EmptyQueue) => tr("請先選一首歌播放。", "Play a track first."),
+                        Err(IntentError::PendingQueue) => {
+                            tr("換曲中，請稍後重新選擇。", "Switching tracks. Select again in a moment.")
+                        }
+                        Err(IntentError::Conflict) => {
+                            tr("佇列已變更，請重新選擇。", "The queue changed. Select again.")
+                        }
+                        Err(IntentError::InvalidQueue) => {
+                            tr("曲目資料有誤，未變更佇列。", "Invalid track data. Queue unchanged.")
+                        }
+                        Err(IntentError::Unconfirmed) => {
+                            tr("結果尚未確認，請查看「接下來」。", "Check Up next to confirm.")
+                        }
                     };
                     if active() {
                         busy.set(Some(false));
@@ -248,13 +267,14 @@ impl Browse {
     ) -> AnyView {
         let track = track.clone();
         let playable = track["playable"] == true;
-        let name = words(&track, &["title"]).unwrap_or("無標題").to_owned();
+        let name = words(&track, &["title"]).unwrap_or(tr("無標題", "Untitled")).to_owned();
         let key = format!("track-{}-{}", track["originalIndex"], id_text(&track["id"]));
         let more_key = format!("more-{key}");
         let artists = track["artists"][0]["name"].as_str().filter(|name| !name.is_empty());
         let credit = words(&track, &["artist"]).or(artists).or_else(|| words(&track, &["sub_title"]));
-        let credit = if playable { credit.map(str::to_owned) } else { Some("無法播放".into()) };
-        let place = place.map(|place| format!("第 {place} 首"));
+        let credit =
+            if playable { credit.map(str::to_owned) } else { Some(tr("無法播放", "Unavailable").into()) };
+        let place = place.map(|place| tr_format!("第 {place} 首", "Track {place}"));
         let line = [place.clone(), credit].into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let time = track["duration"].as_f64().map(f64::floor).filter(|d| *d > 0.0);
         let time =
@@ -268,7 +288,7 @@ impl Browse {
         let menu = self.track_menu(track, playable, &name, more_key);
         view! {
             <div class="b-row">
-                <button type="button" class="b-link" aria-label=format!("播放 {name}") aria-description=place
+                <button type="button" class="b-link" aria-label=tr_format!("播放 {name}", "Play {name}") aria-description=place
                     data-focus-key=key disabled=!playable aria-busy=move || busy.get().map(|b| b.to_string())
                     on:click=play>
                     {art(&cover, None)}
@@ -287,8 +307,10 @@ impl Browse {
             let id = if track[snake].is_null() { &track[camel] } else { &track[snake] };
             numeric_id(id).then(|| id_text(id))
         };
-        let artist = id("artist_id", "artistId").map(|id| ("前往歌手", Route::Artist { id }, "artist"));
-        let album = id("album_id", "albumId").map(|id| ("前往專輯", Route::Album { id }, "album"));
+        let artist = id("artist_id", "artistId")
+            .map(|id| (tr("前往歌手", "Go to artist"), Route::Artist { id }, "artist"));
+        let album =
+            id("album_id", "albumId").map(|id| (tr("前往專輯", "Go to album"), Route::Album { id }, "album"));
         let link = |(label, route, name): (&'static str, Route, &str)| {
             let title = words(track, &[name]).map(str::to_owned);
             let (page, key) = (self.clone(), key.to_owned());
@@ -327,7 +349,7 @@ impl Browse {
             }
         };
         let view = view! {
-            <button type="button" class="b-more" aria-label=format!("更多 {name}") data-focus-key=key
+            <button type="button" class="b-more" aria-label=tr_format!("更多 {name}", "More by {name}") data-focus-key=key
                 aria-expanded=move || expanded.get().to_string() on:click=toggle>"⋯"</button>
             <div class="b-menu" node_ref=place></div>
         };
@@ -352,7 +374,7 @@ impl Browse {
             _ => Route::Playlist { id: id.clone(), library: own },
         };
         let title = words(item, &["name", "label", "title"]).map(str::to_owned);
-        let fallback = if collection { "無標題" } else { label(&route) };
+        let fallback = if collection { tr("無標題", "Untitled") } else { label(&route) };
         let name = title.clone().unwrap_or_else(|| fallback.to_owned());
         let (key, disabled) = (format!("{kind}-{id}"), unavailable(item));
         let hits = item["hits"].as_u64().filter(|_| collection && kind == "playlist");
@@ -380,9 +402,9 @@ impl Browse {
         }
         let search = self.route() == Route::Search;
         let subtitle = if disabled {
-            Some("無法播放".to_owned())
+            Some(tr("無法播放", "Unavailable").to_owned())
         } else if let Some(hits) = hits {
-            Some(format!("{hits} 首符合"))
+            Some(tr_format!("{hits} 首符合", "{hits} matches"))
         } else {
             let creator = words(item, &["creator"]).filter(|_| search);
             words(item, &["sub_title", "artist"]).or(creator).map(str::to_owned)
@@ -394,9 +416,9 @@ impl Browse {
         let cover = image.or(other).unwrap_or_default();
         let kind_label = (kind != "mix" && !collection).then(|| {
             let text = match kind {
-                "album" => "專輯",
-                "artist" => "歌手",
-                _ => "歌單",
+                "album" => tr("專輯", "Albums"),
+                "artist" => tr("歌手", "Artists"),
+                _ => tr("歌單", "Playlists"),
             };
             view! { <small>{text}</small> }
         });
@@ -436,7 +458,7 @@ impl Browse {
             if scoped {
                 change["ticket"] = json!(ticket);
             }
-            let name = words(&playlist, &["name"]).unwrap_or("無標題").to_owned();
+            let name = words(&playlist, &["name"]).unwrap_or(tr("無標題", "Untitled")).to_owned();
             Rc::new(Removing { change, name, owned: owned == Some(true), scope: self.app.library.scope() })
         });
         let (expanded, place) = (RwSignal::new(false), NodeRef::<Div>::new());
@@ -453,7 +475,7 @@ impl Browse {
                 let queue = tracks.map(|tracks| {
                     let count = tracks.len();
                     let note =
-                        searched.then(|| view! { <small>{format!("整份歌單，共 {count} 首")}</small> });
+                        searched.then(|| view! { <small>{tr_format!("整份歌單，共 {count} 首", "Entire playlist · {count} tracks")}</small> });
                     view! { {owner.queue_options(tracks, opener)}{note} }
                 });
                 let remove = removal.map(|removal| owner.removal_option(removal, locked));
@@ -464,7 +486,7 @@ impl Browse {
                 menu.focus_first();
             }
         };
-        let name = format!("{}選項", label(&self.route()));
+        let name = tr_format!("{}選項", "{} options", label(&self.route()));
         debug_assert!(detail(&self.route()));
         let view = view! {
             <button type="button" class="b-more" aria-label=name disabled=move || locked.get()
@@ -478,7 +500,7 @@ impl Browse {
         let page = self.clone();
         if !removal.owned {
             let unfollow = move |event: MouseEvent| page.remove(&event, &removal, locked);
-            return view! { <button type="button" aria-label="取消收藏" on:click=unfollow>"取消收藏"</button> }.into_any();
+            return view! { <button type="button" aria-label={tr("取消收藏", "Remove from favorites")} on:click=unfollow>{tr("取消收藏", "Remove from favorites")}</button> }.into_any();
         }
         // The installed player can run in a frame that may not open system dialogs.
         let ask = move |_| {
@@ -488,12 +510,12 @@ impl Browse {
                 let name = removal.name.clone();
                 let confirmed = move |event: MouseEvent| confirm.remove(&event, &removal, locked);
                 view! {
-                    <p id="playlist-delete-warning">{format!("確定要從 TIDAL 刪除整份歌單「{name}」嗎？")}</p>
+                    <p id="playlist-delete-warning">{tr_format!("確定要從 TIDAL 刪除整份歌單「{name}」嗎？", "Delete the entire playlist “{name}” from TIDAL?")}</p>
                     <div class="b-actions">
-                        <button type="button" aria-label="取消" aria-describedby="playlist-delete-warning"
-                            on:click=move |_| cancel.close_menu()>"取消"</button>
-                        <button type="button" aria-label="確認刪除" aria-describedby="playlist-delete-warning"
-                            on:click=confirmed>"確認刪除"</button>
+                        <button type="button" aria-label={tr("取消", "Cancel")} aria-describedby="playlist-delete-warning"
+                            on:click=move |_| cancel.close_menu()>{tr("取消", "Cancel")}</button>
+                        <button type="button" aria-label={tr("確認刪除", "Delete")} aria-describedby="playlist-delete-warning"
+                            on:click=confirmed>{tr("確認刪除", "Delete")}</button>
                     </div>
                 }
             };
@@ -504,7 +526,7 @@ impl Browse {
                 }
             }
         };
-        view! { <button type="button" aria-label="刪除歌單" on:click=ask>"刪除歌單"</button> }.into_any()
+        view! { <button type="button" aria-label={tr("刪除歌單", "Delete playlist")} on:click=ask>{tr("刪除歌單", "Delete playlist")}</button> }.into_any()
     }
 
     fn remove(self: &Rc<Self>, event: &MouseEvent, removal: &Rc<Removing>, locked: RwSignal<bool>) {
@@ -517,7 +539,11 @@ impl Browse {
         }
         self.close_menu();
         locked.set(true);
-        let text = if removal.owned { "正在刪除歌單…" } else { "正在取消收藏…" };
+        let text = if removal.owned {
+            tr("正在刪除歌單…", "Deleting playlist…")
+        } else {
+            tr("正在取消收藏…", "Removing from favorites…")
+        };
         self.removal.replace(Some(Removal { text: text.into(), busy: true }));
         self.tell(text, true);
         let mut change = removal.change.clone();
@@ -528,7 +554,11 @@ impl Browse {
         leptos::task::spawn_local(async move {
             let Err(error) = page.app.library.edit(change).await else { return };
             if page.current() && !scope.aborted() {
-                let text = format!("{} 請重新進入收藏核對。", explain(&error));
+                let text = tr_format!(
+                    "{} 請重新進入收藏核對。",
+                    "{} Reopen your collection to verify.",
+                    explain(&error)
+                );
                 page.removal.replace(Some(Removal { text: text.clone(), busy: false }));
                 page.say(text);
             }

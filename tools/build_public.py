@@ -1,4 +1,4 @@
-"""從公開 Git HEAD 與已發行的 Beta 1 重建並驗證 0.8.0 Debian 主機套件。"""
+"""從公開 Git HEAD 與已發行的 Beta 1 重建並驗證 0.8.1 Debian 主機套件。"""
 
 import argparse
 import hashlib
@@ -16,9 +16,9 @@ BETA = "extreme-0.7.0-preview.1-public"
 BETA_SHA = "c95faceec3dc5a1c2e673b46f34141f8356550342c2f51c52e997ce683b93bf2"
 BETA_RUNTIME_SHA = "c2c1d97e81a34efe6446526677f7adb1db1a12594fb311cf44e5a2eabf8ca49e"
 BETA_SOURCE_SHA = "9b33cfdf6ed564008d96609d403149b4a61a8fe6c1b619c8f90a1fad71fda271"
-PLAYER = "0cb4e482a47c891453dbf1ccd0c10aec57397db5"
-RUNTIME_SHA = "a6125312e43b5e9bc79386334a50f93a9cc536f278f5d43803ce586b4218c922"
-MANIFEST_SHA = "e52b0a622a08b046ad45a5709154b6615ae17e1ebabdbf38d90a6f7b2559bf2e"
+PLAYER = "9a1676ea9280a919b460a3cb779347d58ba21ed6"
+RUNTIME_SHA = "2cf11456d0b0bab4c0a819d94ca4769e7444ef7f72ae17ecf3593e271864dfda"
+MANIFEST_SHA = "897c51ce2566b4dbb3cf39c33f5c579973ef6fcf638ae78caaba68c094c9e246"
 PUBLIC_RUST_SHA = "f003216a690463550359380491494fc5dc9ff19afa70adab653f3cdbad41a9b6"
 HOST_BUILD = "packaging/extreme/reference-host/build.py"
 

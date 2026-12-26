@@ -12,6 +12,7 @@ use leptos::prelude::*;
 use remote_core::contract::{Phase, Snapshot};
 use remote_core::io::{AbortHandle, Host, Request};
 use remote_core::json::parse;
+use remote_core::language::tr;
 use remote_core::lyrics::{advance_label, follow, parse as parse_lyrics, saved_advance, Lyrics, MAX_ADVANCE};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -209,7 +210,7 @@ impl LyricsPanel {
         self.owner.take();
         self.view.set_hidden(true);
         self.cover.set_hidden(false);
-        self.label.set_text_content(Some("歌詞"));
+        self.label.set_text_content(Some(tr("歌詞", "Lyrics")));
         let _ = self.button.set_attribute("aria-expanded", "false");
     }
 
@@ -254,7 +255,7 @@ impl LyricsPanel {
 
     fn note(&self, text: &'static str, retry: bool) {
         self.show(move || {
-            view! { <p role="status">{text}</p> {retry.then(|| view! { <button type="button">"重試"</button> })} }
+            view! { <p role="status">{text}</p> {retry.then(|| view! { <button type="button">{tr("重試", "Retry")}</button> })} }
         });
     }
 
@@ -262,7 +263,7 @@ impl LyricsPanel {
         let job = Rc::new(AbortHandle::new());
         self.job.replace(Some(job.clone()));
         let _ = self.view.set_attribute("aria-busy", "true");
-        self.note("載入歌詞…", false);
+        self.note(tr("載入歌詞…", "Loading lyrics…"), false);
         let request = Request::get(format!("/tidal/lyrics/{id}"), 8000, job.signal());
         let (this, reply) = (self.clone(), self.host.request(request));
         leptos::task::spawn_local(async move {
@@ -287,8 +288,8 @@ impl LyricsPanel {
                     (this.repaint)();
                 }
                 Some(Lyrics::Plain(words)) => this.show(move || view! { <div>{words}</div> }),
-                Some(Lyrics::Missing) => this.note("此曲沒有歌詞", false),
-                None => this.note("歌詞暫時無法載入", true),
+                Some(Lyrics::Missing) => this.note(tr("此曲沒有歌詞", "No lyrics for this track"), false),
+                None => this.note(tr("歌詞暫時無法載入", "Lyrics temporarily unavailable"), true),
             }
         });
     }
@@ -316,7 +317,7 @@ impl LyricsPanel {
         self.current.replace(id.cloned());
         match id {
             Some(id) => self.load(id),
-            None => self.note("等待播放…", false),
+            None => self.note(tr("等待播放…", "Waiting for playback…"), false),
         }
     }
 
@@ -328,7 +329,7 @@ impl LyricsPanel {
         self.view.set_hidden(false);
         self.expand.set_hidden(false);
         self.cover.set_hidden(true);
-        self.label.set_text_content(Some("封面"));
+        self.label.set_text_content(Some(tr("封面", "Cover art")));
         let _ = self.button.set_attribute("aria-expanded", "true");
         self.update(s);
     }

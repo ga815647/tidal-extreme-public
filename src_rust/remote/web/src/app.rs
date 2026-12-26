@@ -18,6 +18,7 @@ use remote_core::contract::{IntentError, PendingTarget, Phase, Snapshot};
 use remote_core::favorites::{Favorites, Heart};
 use remote_core::io::Host;
 use remote_core::json::text;
+use remote_core::language::tr;
 use remote_core::library::{HostState, Invalidation, Kind, Library};
 use remote_core::listen::Subscription;
 use remote_core::nuc_cache::{NucCatalog, Shelf};
@@ -211,7 +212,18 @@ fn queue_target(s: &Snapshot) -> Option<String> {
 
 impl App {
     pub fn start(root: HtmlElement) -> Rc<Self> {
-        root.set_inner_html(SHELL);
+        if remote_core::language::english() {
+            let markup = SHELL
+                .replace("核對收藏以播放", "Check collection")
+                .replace("探索音樂", "Explore music")
+                .replace("我的收藏", "My collection")
+                .replace("搜尋", "Search")
+                .replace("曲風", "Genres")
+                .replace("收藏", "Collection");
+            root.set_inner_html(&markup);
+        } else {
+            root.set_inner_html(SHELL);
+        }
         let host = BrowserHost::new();
         let warning = warning::show(&host, &root);
         let app = Rc::new_cyclic(|this: &Weak<App>| {
@@ -761,13 +773,19 @@ impl App {
             let live = self.playback.get();
             if queue_target(&live).is_none() {
                 if queue_empty(&live) {
-                    return notice("佇列還沒有歌曲。");
+                    return notice(tr("佇列還沒有歌曲。", "Your queue is empty."));
                 }
-                return notice("目前無法確認 TIDAL 佇列，請稍後重新開啟。");
+                return notice(tr(
+                    "目前無法確認 TIDAL 佇列，請稍後重新開啟。",
+                    "Could not verify the TIDAL queue. Reopen it later.",
+                ));
             }
             Page::open(|| queue::mount(&self.rc()))
         } else if self.login.borrow().0.is_none() && !own {
-            return notice("尚未確認 NUC 的 TIDAL 登入，請確認主機的帳號狀態。");
+            return notice(tr(
+                "尚未確認 NUC 的 TIDAL 登入，請確認主機的帳號狀態。",
+                "Check the TIDAL sign-in on the NUC.",
+            ));
         } else {
             Page::open(|| browse::mount(&self.rc(), &entry))
         };

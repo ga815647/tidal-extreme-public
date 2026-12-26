@@ -1,6 +1,8 @@
 //! Lyrics for the audible track, timed by the playback clock.
 
 use crate::json::{text, trim};
+use crate::language::tr;
+use crate::tr_format;
 use serde_json::Value;
 
 const DEFAULT_ADVANCE: i32 = 200;
@@ -50,8 +52,8 @@ pub fn saved_advance(saved: Option<&str>) -> i32 {
 pub fn advance_label(ms: i32) -> String {
     let seconds = f64::from(ms.abs()) / 1000.0;
     match ms {
-        0 => "原始時間".into(),
-        1.. => format!("提前 {seconds:.1} 秒"),
-        _ => format!("延後 {seconds:.1} 秒"),
+        0 => tr("原始時間", "Original timing").into(),
+        1.. => tr_format!("提前 {seconds:.1} 秒", "{seconds:.1} s earlier"),
+        _ => tr_format!("延後 {seconds:.1} 秒", "{seconds:.1} s later"),
     }
 }

@@ -2,8 +2,10 @@
 
 use crate::catalog::{id_text, Shelves};
 use crate::io::{AbortHandle, AbortSignal, Host, Request, Response};
+use crate::language::tr;
 use crate::library::Library;
 use crate::listen::{Listeners, Subscription};
+use crate::tr_format;
 use futures::future::FutureExt;
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -32,9 +34,9 @@ impl Heart {
 
     fn noun(self) -> &'static str {
         match self {
-            Self::Track => "歌曲",
-            Self::Album => "專輯",
-            Self::Artist => "歌手",
+            Self::Track => tr("歌曲", "track"),
+            Self::Album => tr("專輯", "album"),
+            Self::Artist => tr("歌手", "artist"),
         }
     }
 }
@@ -144,10 +146,12 @@ impl Favorites {
             disabled: state.reading.is_some() || state.pending.contains(&key),
             selected,
             label: match selected {
-                Some(true) => format!("取消收藏{noun}"),
-                Some(false) => format!("收藏{noun}"),
-                None if state.known.is_some() => format!("{noun}收藏未核對"),
-                None => format!("重新確認{noun}收藏"),
+                Some(true) => tr_format!("取消收藏{noun}", "Remove {noun} from favorites"),
+                Some(false) => tr_format!("收藏{noun}", "Add {noun} to favorites"),
+                None if state.known.is_some() => {
+                    tr_format!("{noun}收藏未核對", "Favorite status unverified for this {noun}")
+                }
+                None => tr_format!("重新確認{noun}收藏", "Check favorite status for this {noun} again"),
             },
         }
     }
@@ -183,7 +187,10 @@ impl Favorites {
                 }
             }
             if failed && !foreign {
-                (this.0.notice)("暫時無法確認收藏，點愛心可重試");
+                (this.0.notice)(tr(
+                    "暫時無法確認收藏，點愛心可重試",
+                    "Could not verify favorites. Tap the heart to retry.",
+                ));
             }
             this.repaint();
         };
@@ -225,7 +232,10 @@ impl Favorites {
         }
         let Some(selected) = self.membership(&key) else {
             if self.0.state.borrow().known.is_some() {
-                (self.0.notice)("尚未核對，請先進入「我的收藏」");
+                (self.0.notice)(tr(
+                    "尚未核對，請先進入「我的收藏」",
+                    "Open My collection first to verify favorites.",
+                ));
             } else {
                 self.read();
             }
@@ -245,9 +255,12 @@ impl Favorites {
                 return;
             }
             match (saved, favorite) {
-                (Some(true), true) => (this.0.notice)("已加入我的收藏"),
-                (Some(true), false) => (this.0.notice)("已取消收藏"),
-                (Some(false), _) => (this.0.notice)("未能確認收藏變更，請下次進入收藏時核對"),
+                (Some(true), true) => (this.0.notice)(tr("已加入我的收藏", "Added to favorites")),
+                (Some(true), false) => (this.0.notice)(tr("已取消收藏", "Removed from favorites")),
+                (Some(false), _) => (this.0.notice)(tr(
+                    "未能確認收藏變更，請下次進入收藏時核對",
+                    "Could not confirm the change. Check next time you open your collection.",
+                )),
                 (None, _) => {}
             }
             this.0.state.borrow_mut().pending.remove(&key);

@@ -1,8 +1,14 @@
 # TIDAL Extreme 版本紀錄
 
+## 0.8.1 · 2026-12-26
+
+- English and Traditional Chinese are available throughout the Rust remote, from the hardware volume warning to playback, queue, sorting and errors. Choose **Settings → Language**. Reload open tabs after upgrading.
+- This is the final planned public release. Use the 0.8.1 installation archive with its matching checksums.
+- 公開版封版於 0.8.1。遙控器的音量警示、播放、佇列、收藏、排序與錯誤提示均支援中英文。更新後請重新整理分頁，在「設定 → 語言」切換。
+
 ## 0.8.0 · 2026-12-26
 
-- The Rust and WebAssembly remote loads versioned assets. Reload the page after updating. The remote is currently in Traditional Chinese only.
+- The Rust and WebAssembly remote loads versioned assets. Reload the page after updating. This version shipped with Traditional Chinese controls.
 - Browse favorites by tab, sort each tab independently, and inspect the pending queue while a replacement loads.
 - The L3 ready indicator stays in Settings and signal details. Warnings remain visible beside the DAC.
 - This release retains the existing native audio engine and D90SE driver pairing. Clean installation, cold boot, recovery and a 96-hour playback run remain unverified for this build.

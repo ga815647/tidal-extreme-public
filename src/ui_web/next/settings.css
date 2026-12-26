@@ -208,3 +208,6 @@
 @media (max-width:500px) {
     .ns-library .nl-actions { gap:6px }
 }
+
+.ns-dialog .ns-language { font:inherit; color:inherit; background:#202125; border:1px solid var(--rule); border-radius:8px; min-height:44px; padding:0 10px }
+:lang(en) .ns-dialog :is(.ns-row,dd,dt,button) { overflow-wrap:anywhere }
